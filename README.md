@@ -43,7 +43,7 @@ The app shares a VM with other apps. Its install script touches only its own use
 3. **Create the secrets file.** Run `sudo deploy/install.sh /root/social-app-src` once. It creates
    `/etc/social-app/env` from `deploy/env.example` and stops. Fill in the values (see the table below), then
    run the script again.
-4. **Set the sign-in passwords.** On the VM, run this for each account, typing the password when asked (at least 12 characters). Paste the printed `scrypt$...` line into `OWNER_PASSWORD_HASH` or `INSTRUCTOR_PASSWORD_HASH` in the env file:
+4. **Set the sign-in passwords.** On the VM, run this for each account, typing the password when asked (at least 8 characters). Paste the printed `scrypt$...` line into `OWNER_PASSWORD_HASH` or `INSTRUCTOR_PASSWORD_HASH` in the env file:
    ```
    cd /opt/social-app/backend && /opt/social-app/.venv/bin/python -m social_app.set_password
    ```

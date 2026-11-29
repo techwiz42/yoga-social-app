@@ -6,6 +6,8 @@ PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
 ACTIVE_VERSIONS = {
     "draft_month": "v1",
     "score_photo": "v1",
+    "summarize_class_set": "v1",
+    "rank_class_sets": "v1",
 }
 
 

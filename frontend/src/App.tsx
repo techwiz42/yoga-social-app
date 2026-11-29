@@ -3,9 +3,10 @@ import { api, ApiError, type Me } from "./api";
 import { Health } from "./pages/Health";
 import { Inbox } from "./pages/Inbox";
 import { Review } from "./pages/Review";
+import { Search } from "./pages/Search";
 import { Settings } from "./pages/Settings";
 
-type Tab = "review" | "inbox" | "settings" | "health";
+type Tab = "review" | "search" | "inbox" | "settings" | "health";
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -42,6 +43,7 @@ export function App() {
 
   const tabs: [Tab, string][] = [
     ["review", "Review"],
+    ["search", "Search"],
     ["inbox", "Inbox"],
     ["settings", "Settings"],
     ...(me.role === "owner" ? ([["health", "Health"]] as [Tab, string][]) : []),
@@ -66,6 +68,7 @@ export function App() {
         <button onClick={togglePause}>{paused ? "Resume posting" : "Pause all posting"}</button>
       </div>
       {tab === "review" && <Review role={me.role} />}
+      {tab === "search" && <Search />}
       {tab === "inbox" && <Inbox />}
       {tab === "settings" && <Settings role={me.role} />}
       {tab === "health" && me.role === "owner" && <Health paused={paused} />}

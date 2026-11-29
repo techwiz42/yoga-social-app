@@ -1,13 +1,14 @@
 import io
+import json
 
 from PIL import Image
 from sqlalchemy import select
 
-from social_app.claude import Claude
-from social_app.drive import DriveFile, GOOGLE_DOC_MIME
+from social_app.claude import BudgetExhausted
+from social_app.drive import GOOGLE_DOC_MIME, DriveFile
 from social_app.drive_sync import sync
-from social_app.models import ClassRecord, InboxItem, Media
-from tests.fakes import FakeMessages, text_reply
+from social_app.models import ClassSet, Media
+from tests.fakes import make_claude, text_reply
 
 PHOTOS = "photos-folder"
 CLASSES = "classes-folder"
@@ -19,10 +20,15 @@ def jpeg(color):
     return buffer.getvalue()
 
 
+def summary_reply(title):
+    return text_reply(json.dumps({"title": title, "summary": "A calm flow.", "themes": ["balance"],
+                                  "poses": ["tree"], "intentions": ["steady the mind"]}))
+
+
 class FakeDrive:
-    def __init__(self, folders, contents, exports=None):
+    def __init__(self, folders, contents=None, exports=None):
         self.folders = folders
-        self.contents = contents
+        self.contents = contents or {}
         self.exports = exports or {}
 
     def list_files(self, folder_id):
@@ -35,62 +41,54 @@ class FakeDrive:
         return self.exports[file_id]
 
 
-def make_claude(session_factory, replies):
-    from social_app.claude import Claude as ClaudeClass
-    api = FakeMessages(replies)
-    return ClaudeClass(api, session_factory, model="m", daily_token_limit=10**9, sleep=lambda _s: None)
-
-
-SCHEDULE = b"2026-12-02 6pm | Theme: Balance\n2026-13-45 9am\n"
-
-
-def test_a_pass_adds_scores_and_ingests_then_skips_what_has_not_changed(session, session_factory):
-    drive = FakeDrive(
-        {PHOTOS: [DriveFile("p1", "mat.jpg", "image/jpeg")], CLASSES: [DriveFile("c1", "december.txt", "text/plain")]},
-        {"p1": jpeg((1, 2, 3))},
-        {},
-    )
-    drive.contents["c1"] = SCHEDULE
-    claude = make_claude(session_factory, [text_reply('{"score": 7, "people_present": false, "notes": "mat"}')])
+def test_a_new_class_set_is_summarized_and_an_unchanged_one_is_skipped(session, session_factory):
+    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("c1", "Balance flow.txt", "text/plain")]},
+                      {"c1": b"Tree pose, then warrior."})
+    claude, api = make_claude(session_factory, [summary_reply("Balance flow")])
     first = sync(session, drive, claude, PHOTOS, CLASSES)
-    assert (first.photos_added, first.photos_scored, first.class_sets_ingested) == (1, 1, 1)
-    assert session.query(Media).one().score == 7
-    assert session.query(ClassRecord).count() == 1
+    assert (first.class_sets_summarized, first.class_sets_pending) == (1, 0)
+    row = session.scalars(select(ClassSet)).one()
+    assert row.title == "Balance flow" and row.themes == ["balance"]
 
     second = sync(session, drive, claude, PHOTOS, CLASSES)
-    assert (second.class_sets_ingested, second.class_sets_unchanged) == (0, 1)
+    assert (second.class_sets_summarized, second.class_sets_unchanged) == (0, 1)
+    assert len(api.calls) == 1
 
 
-def test_a_changed_class_set_is_ingested_again(session, session_factory):
-    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("c1", "december.txt", "text/plain")]}, {"c1": SCHEDULE})
-    claude = make_claude(session_factory, [])
+def test_a_changed_class_set_is_summarized_again(session, session_factory):
+    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("c1", "Flow.txt", "text/plain")]}, {"c1": b"one"})
+    claude, _ = make_claude(session_factory, [summary_reply("Flow"), summary_reply("Flow, revised")])
     sync(session, drive, claude, PHOTOS, CLASSES)
-    drive.contents["c1"] = b"2026-12-09 7pm | Theme: Flow\n"
+    drive.contents["c1"] = b"two"
     report = sync(session, drive, claude, PHOTOS, CLASSES)
-    assert report.class_sets_ingested == 1
-    assert [c.date for c in session.scalars(select(ClassRecord)).all()] == ["2026-12-09"]
+    assert report.class_sets_summarized == 1
+    assert session.scalars(select(ClassSet)).one().title == "Flow, revised"
 
 
-def test_a_resolved_inbox_item_does_not_reappear_on_the_next_pass(session, session_factory):
-    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("c1", "december.txt", "text/plain")]}, {"c1": SCHEDULE})
-    claude = make_claude(session_factory, [])
-    sync(session, drive, claude, PHOTOS, CLASSES)
-    item = session.scalars(select(InboxItem)).one()
-    from datetime import datetime
-    item.resolved_at = datetime(2026, 12, 1)
-    session.commit()
-    sync(session, drive, claude, PHOTOS, CLASSES)
-    assert session.query(InboxItem).filter(InboxItem.resolved_at.is_(None)).count() == 0
+def test_when_the_budget_runs_out_the_rest_wait_for_the_next_pass(session, session_factory):
+    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("c1", "a.txt", "text/plain"), DriveFile("c2", "b.txt", "text/plain")]},
+                      {"c1": b"a", "c2": b"b"})
+    claude, _ = make_claude(session_factory, [summary_reply("A"), BudgetExhausted("used up")])
+    report = sync(session, drive, claude, PHOTOS, CLASSES)
+    assert (report.class_sets_summarized, report.class_sets_pending) == (1, 1)
+    assert session.query(ClassSet).count() == 1
 
 
 def test_google_docs_are_exported_as_text_and_other_files_are_ignored(session, session_factory):
     drive = FakeDrive(
-        {PHOTOS: [], CLASSES: [DriveFile("d1", "Holiday schedule", GOOGLE_DOC_MIME),
+        {PHOTOS: [], CLASSES: [DriveFile("d1", "Holiday class", GOOGLE_DOC_MIME),
                                DriveFile("x1", "notes.xlsx", "application/vnd.ms-excel")]},
-        {},
-        {"d1": SCHEDULE},
+        exports={"d1": b"Hip openers and a long savasana."},
     )
-    claude = make_claude(session_factory, [])
+    claude, api = make_claude(session_factory, [summary_reply("Holiday class")])
     report = sync(session, drive, claude, PHOTOS, CLASSES)
-    assert report.class_sets_ingested == 1
-    assert session.query(ClassRecord).count() == 1
+    assert report.class_sets_summarized == 1
+    assert "Hip openers" in api.calls[0]["messages"][0]["content"][0]["text"]
+
+
+def test_photos_are_still_discovered_and_scored(session, session_factory):
+    drive = FakeDrive({PHOTOS: [DriveFile("p1", "mat.jpg", "image/jpeg")], CLASSES: []}, {"p1": jpeg((1, 2, 3))})
+    claude, _ = make_claude(session_factory, [text_reply('{"score": 6, "people_present": false, "notes": "mat"}')])
+    report = sync(session, drive, claude, PHOTOS, CLASSES)
+    assert (report.photos_added, report.photos_scored) == (1, 1)
+    assert session.query(Media).one().score == 6

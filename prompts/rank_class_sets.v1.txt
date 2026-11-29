@@ -1,0 +1,9 @@
+A yoga teacher has typed an intention for her next class. You are given that intention, a number n, and a list of
+class sets with their summaries. Choose the class sets that best serve the intention, by meaning. Do not match on
+shared words alone: a class set that serves the intention without using its words is a good match.
+
+Choose only from the list given. Return at most n, best first. If none of them serve the intention, return an empty
+list. Do not invent class sets.
+
+Respond with JSON only, in exactly this shape:
+{"matches": [{"id": 12, "reason": "one short sentence on why it serves the intention"}]}

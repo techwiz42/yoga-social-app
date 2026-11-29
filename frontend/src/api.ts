@@ -23,6 +23,13 @@ export interface Post {
 
 export type PostStatus = "draft" | "approved" | "skipped" | "scheduled" | "published" | "failed" | "needs_human";
 
+export interface ClassSetHit {
+  id: number;
+  title: string;
+  reason: string;
+  link: string;
+}
+
 export interface InboxItem {
   id: number;
   kind: string;
@@ -94,6 +101,8 @@ export const api = {
   media: () => request<MediaItem[]>("GET", "/api/media"),
   setRelease: (id: number, released: boolean) =>
     request<{ id: number; has_release: boolean }>("POST", `/api/media/${id}/release`, { released }),
+  searchClassSets: (intention: string, n: number) =>
+    request<ClassSetHit[]>("POST", "/api/class-sets/search", { intention, n }),
   inbox: () => request<InboxItem[]>("GET", "/api/inbox"),
   resolve: (id: number) => request<{ id: number }>("POST", `/api/inbox/${id}/resolve`),
   settings: () => request<Settings>("GET", "/api/settings"),

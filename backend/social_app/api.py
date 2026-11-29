@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import auth, review
 from .claude import tokens_used_since
+from .class_sets import SearchError
 from .drafting import DraftRejected, MissingSetting, next_month
 from .media_server import build_router
 from .db import utcnow
@@ -39,6 +40,7 @@ class AppDeps:
     drive: Any
     image_url_secret: bytes | None
     jobs: Jobs
+    search: Callable[..., Any] = None
     clock: Callable[[], datetime] = utcnow
     frontend_dir: Path | None = None
 
@@ -64,6 +66,11 @@ class SettingsBody(BaseModel):
     voice_guide: str | None = None
     posting_paused: bool | None = None
     auto_approve_days: int | None = Field(default=None, ge=1, le=60)
+
+
+class SearchBody(BaseModel):
+    intention: str = Field(min_length=1, max_length=500)
+    n: int = Field(default=5, ge=1, le=50)
 
 
 class DraftBody(BaseModel):
@@ -187,6 +194,18 @@ def create_app(deps: AppDeps) -> FastAPI:
             raise HTTPException(status_code=404, detail="photo not found")
         review.set_release(session, media, body.released, user.role)
         return {"id": media.id, "has_release": media.has_release}
+
+    @app.post("/api/class-sets/search")
+    def search_class_sets(body: SearchBody, user: auth.User = Depends(get_user),
+                          session: Session = Depends(session_scope)):
+        if deps.search is None:
+            raise HTTPException(status_code=503, detail="class set search is not configured")
+        try:
+            hits = deps.search(session, body.intention, body.n)
+        except SearchError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return [{"id": h.class_set_id, "title": h.title, "reason": h.reason,
+                 "link": f"https://drive.google.com/open?id={h.drive_file_id}"} for h in hits]
 
     @app.get("/api/inbox")
     def inbox(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):

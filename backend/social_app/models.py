@@ -85,6 +85,20 @@ class AuditEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class ClassSet(Base):
+    __tablename__ = "class_sets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    drive_file_id: Mapped[str] = mapped_column(String(200), unique=True)
+    title: Mapped[str] = mapped_column(String(300))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    summary: Mapped[str] = mapped_column(Text)
+    themes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    poses: Mapped[list[str]] = mapped_column(JSON, default=list)
+    intentions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    summarized_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class InboxItem(Base):
     __tablename__ = "inbox_items"
 

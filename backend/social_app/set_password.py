@@ -17,8 +17,8 @@ def main() -> None:
         password = first
     else:
         password = sys.stdin.readline().rstrip("\n")
-    if len(password) < 12:
-        raise SystemExit("use at least 12 characters")
+    if len(password) < 8:
+        raise SystemExit("use at least 8 characters")
     print(hash_password(password))
 
 

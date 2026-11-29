@@ -47,3 +47,10 @@
 - [x] 7.3 Implement nightly backups with 14-day retention, with a test for the retention rule
 - [ ] 7.4 Check the memory footprint on a VM the same size as the target before go-live (a stand-in server measured about 72 MB RSS; the real VM check is still open)
 - [ ] 7.5 Owner sign-off before any live publish: flip the live flag only after dry-run output has been reviewed
+
+## 8. Class-set search (added 2026-11-29)
+- [x] 8.1 Summarize each class set once, and again only when its content changes (themes, poses, intentions), with the daily model budget respected
+- [x] 8.2 Search by intention, matched by meaning: Claude ranks the summaries and returns the top n with a reason for each; the model may choose only among the sets offered, and never more than n
+- [x] 8.3 Search page for owner and instructor, with n adjustable; results link to the set in Drive
+- [x] 8.4 Tests for the ranking rules: n cap, rejected IDs, empty library (no model call), bad input refused before any call
+- [ ] 8.5 Measure the cost of a search on the full library before go-live (about 285 sets)

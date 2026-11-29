@@ -78,6 +78,11 @@ def build_app(env: Mapping[str, str] | None = None):
             report = run_publishing(session, client, image_url_for, utcnow(), dry_run=dry_run)
             return report.__dict__
 
+    def run_search(session, intention: str, n: int):
+        from .class_sets import search
+
+        return search(session, claude, intention, n)
+
     def run_sync():
         from .drive_sync import sync
 
@@ -100,6 +105,7 @@ def build_app(env: Mapping[str, str] | None = None):
         drive=drive,
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
         jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync),
+        search=run_search,
         clock=utcnow,
         frontend_dir=Path(e["FRONTEND_DIST"]),
     )

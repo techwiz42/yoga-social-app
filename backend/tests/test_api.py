@@ -366,3 +366,50 @@ def test_the_built_frontend_is_served_and_the_api_is_not_shadowed(session_factor
     assert served.get("/api/unknown").status_code == 404
     media = served.get("/media/1/9x16")
     assert media.status_code != 200 and "<title>app</title>" not in media.text
+
+
+def test_the_class_set_search_returns_ranked_sets_with_reasons_to_both_roles(session_factory):
+    from social_app.class_sets import SearchHit
+
+    calls = []
+
+    def fake_search(session, intention, n):
+        calls.append((intention, n))
+        return [SearchHit(class_set_id=3, drive_file_id="abc", title="Evening unwind", reason="quieting")]
+
+    client = make_client(session_factory)
+    client.app.state  # the app is built by make_client; search is set through deps below
+    from social_app.api import AppDeps as _AppDeps  # noqa: F401
+    deps = AppDeps(session_factory=session_factory, basic=auth.BasicAuth(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        drive=DriveStub(), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None), search=fake_search, clock=lambda: NOW)
+    from social_app.api import create_app
+    searching = TestClient(create_app(deps), base_url="https://testserver")
+    searching.headers.update(basic(INSTRUCTOR, INSTRUCTOR_PASSWORD))
+    response = searching.post("/api/class-sets/search", json={"intention": "quieting, not sleepy", "n": 3})
+    assert response.status_code == 200
+    assert response.json()[0]["title"] == "Evening unwind"
+    assert response.json()[0]["link"].endswith("id=abc")
+    assert calls == [("quieting, not sleepy", 3)]
+
+
+def test_an_empty_search_is_refused_and_an_unconfigured_one_says_so(session_factory):
+    from social_app.api import create_app
+    from social_app.class_sets import search as real_search
+    from tests.fakes import make_claude
+
+    claude, _ = make_claude(session_factory, [])
+    configured = AppDeps(session_factory=session_factory, basic=auth.BasicAuth(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        drive=DriveStub(), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None),
+        search=lambda session, intention, n: real_search(session, claude, intention, n), clock=lambda: NOW)
+    client = TestClient(create_app(configured), base_url="https://testserver")
+    client.headers.update(basic(OWNER, OWNER_PASSWORD))
+    assert client.post("/api/class-sets/search", json={"intention": "   "}).status_code == 400
+    assert client.post("/api/class-sets/search", json={"intention": "steady", "n": 500}).status_code == 422
+
+    unconfigured = make_client(session_factory)
+    unconfigured.headers.update(basic(OWNER, OWNER_PASSWORD))
+    assert unconfigured.post("/api/class-sets/search", json={"intention": "steady"}).status_code == 503
