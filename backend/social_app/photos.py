@@ -66,6 +66,8 @@ def score_photo(session: Session, claude: Claude, media: Media, data: bytes) -> 
                             max_tokens=300, refs={"media_id": media.id})
     review = PhotoReview.model_validate(json.loads(reply.text))
     media.score = review.score
+    if review.people_present and not media.people_present:
+        media.has_release = True  # group and studio photos are used unless someone asks not to appear
     media.people_present = media.people_present or review.people_present
     media.notes = review.notes
     session.commit()

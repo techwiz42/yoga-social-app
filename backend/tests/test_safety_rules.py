@@ -82,3 +82,25 @@ def test_if_the_safety_check_itself_fails_the_draft_is_held(session, session_fac
     from social_app.models import Post
     post = session.query(Post).one()
     assert post.status == "needs_human" and "could not run" in post.flag_reason
+
+
+def test_a_group_photo_is_allowed_by_default_when_it_is_first_scored(session, session_factory):
+    from social_app.models import Media
+    from social_app.photos import score_photo
+    from tests.fakes import make_claude, text_reply
+    import json as _json
+
+    from tests.test_style_learning import jpeg
+
+    media = Media(id=1, drive_file_id="f1", sha256="a" * 64, width=800, height=600)
+    session.add(media)
+    session.commit()
+    claude, _ = make_claude(session_factory, [text_reply(_json.dumps(
+        {"score": 7, "people_present": True, "notes": "Students on mats."}))])
+    score_photo(session, claude, media, jpeg())
+    assert media.people_present is True and media.has_release is True
+    assert release_problem(media.people_present, media.has_release) is None
+
+
+def test_an_objection_blocks_a_photo_until_it_is_allowed_again():
+    assert release_problem(people_present=True, has_release=False) == "someone in this photo asked not to appear"

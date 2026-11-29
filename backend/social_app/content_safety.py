@@ -39,6 +39,8 @@ def unsupported_times(text: str, allowed: set[str]) -> list[str]:
 
 
 def release_problem(people_present: bool, has_release: bool) -> str | None:
+    """Group and studio photos are used by default. `has_release` is False only when someone in the photo has asked
+    not to appear, which blocks it until the studio allows it again."""
     if people_present and not has_release:
-        return "identifiable people without a release on file"
+        return "someone in this photo asked not to appear"
     return None

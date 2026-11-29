@@ -160,12 +160,17 @@ function PostCard({ post, role, media, onAction }: CardProps) {
           />
         )}
         {first && first.people_present && !first.has_release && (
-          <p className="flag">This photo shows people and has no release, so it will not publish.
-            {role === "instructor" && (
-              <button onClick={() => onAction(() => api.setRelease(first.id, true), "Marked as released.")}>
-                Mark released
-              </button>
-            )}
+          <p className="flag">Someone in this photo asked not to appear, so it will not publish.
+            <button onClick={() => onAction(() => api.setRelease(first.id, true), "Allowed again.")}>
+              Allow again
+            </button>
+          </p>
+        )}
+        {first && first.people_present && first.has_release && (
+          <p className="small">
+            <button onClick={() => onAction(() => api.setRelease(first.id, false), "Removed from posts.")}>
+              Someone asked not to appear
+            </button>
           </p>
         )}
         {editing ? (
