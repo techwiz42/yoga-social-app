@@ -19,7 +19,7 @@ MAX_EXAMPLES = 20
 
 
 class DraftPost(BaseModel):
-    platforms: list[Literal["instagram", "facebook"]] = Field(min_length=1)
+    platforms: list[Literal["instagram"]] = Field(min_length=1)
     scheduled_at: datetime
     media_ids: list[int] = Field(min_length=1)
     caption: str = Field(min_length=1, max_length=2200)

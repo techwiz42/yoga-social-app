@@ -12,11 +12,12 @@ from .claude import AnthropicMessages, Claude
 from .comments import run_triage
 from .config import Settings
 from .db import make_engine, make_session_factory, utcnow
+from .models import Setting
 from .init_db import assert_at_head
 from .drafting import draft_month, next_month
 from .drive import GoogleDriveClient
+from .instagram_connect import InstagramConnector
 from .meta import MetaClient
-from .models import Setting
 from .publishing import run_publishing
 from .review import auto_approve
 from .signed_urls import make_image_url_for
@@ -49,6 +50,8 @@ def build_app(env: Mapping[str, str] | None = None):
         _required(e, name)
     if settings.token_key is None:
         raise RuntimeError("TOKEN_ENC_KEY must be set")
+    for name in ("META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION"):
+        _required(e, name)
 
     assert_at_head(e["DATABASE_PATH"])
     engine = make_engine(e["DATABASE_PATH"])
@@ -62,6 +65,8 @@ def build_app(env: Mapping[str, str] | None = None):
     together = TogetherClient(httpx.Client(timeout=60), e["TOGETHERAI_API_KEY"],
                               [e["TOGETHERAI_MODEL"], e["TOGETHERAI_FALLBACK_MODEL"]], factory,
                               daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
+    instagram = InstagramConnector(http, e["META_APP_ID"], e["META_APP_SECRET"],
+                                   f"{e['PUBLIC_BASE_URL'].rstrip('/')}/api/instagram/callback", settings.token_key)
     image_url_for = make_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
 
     def run_draft(year: int, month: int):
@@ -71,11 +76,7 @@ def build_app(env: Mapping[str, str] | None = None):
     def run_publish():
         with factory() as session:
             if settings.live_publishing:
-                if not (settings.meta_graph_version and settings.meta_ig_user_id and settings.meta_page_id):
-                    raise RuntimeError("live publishing needs META_GRAPH_VERSION, META_IG_USER_ID and META_PAGE_ID")
-                token = load_token(session, settings.token_key)
-                client = MetaClient(http, graph_version=settings.meta_graph_version, token=token,
-                                    ig_user_id=settings.meta_ig_user_id, page_id=settings.meta_page_id)
+                client = _instagram_client(session)
                 dry_run = False
             else:
                 client = _NoPlatform()
@@ -99,10 +100,15 @@ def build_app(env: Mapping[str, str] | None = None):
         with factory() as session:
             if not settings.live_publishing:
                 return {"skipped": "live publishing is off; comments are not fetched"}
-            token = load_token(session, settings.token_key)
-            client = MetaClient(http, graph_version=settings.meta_graph_version, token=token,
-                                ig_user_id=settings.meta_ig_user_id, page_id=settings.meta_page_id)
+            client = _instagram_client(session)
             return run_triage(session, client, utcnow(), paused=_paused(session))
+
+    def _instagram_client(session: Session) -> MetaClient:
+        row = session.get(Setting, "ig_user_id")
+        if row is None:
+            raise RuntimeError("the Instagram account is not connected; connect it in the app first")
+        token = load_token(session, settings.token_key)
+        return MetaClient(http, graph_version=e["META_GRAPH_VERSION"], token=token, ig_user_id=str(row.value_json))
 
     deps = AppDeps(
         session_factory=factory,
@@ -111,11 +117,13 @@ def build_app(env: Mapping[str, str] | None = None):
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
         jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync),
         search=run_search,
+        instagram=instagram,
         clock=utcnow,
         frontend_dir=Path(e["FRONTEND_DIST"]),
     )
     app = create_app(deps)
     app.state.deps = deps
+    app.state.instagram = instagram
     app.state.database_path = Path(e["DATABASE_PATH"])
     app.state.backup_dir = Path(e["BACKUP_DIR"])
     return app
@@ -134,7 +142,7 @@ def make_app(env: Mapping[str, str] | None = None):
     from apscheduler.schedulers.background import BackgroundScheduler
 
     from .scheduling import (PACIFIC, add_auto_approve_job, add_backup_job, add_comments_job, add_drafting_job,
-                             add_drive_sync_job, add_publishing_job)
+                             add_drive_sync_job, add_instagram_refresh_job, add_publishing_job)
 
     app = build_app(env)
     deps = app.state.deps
@@ -143,11 +151,17 @@ def make_app(env: Mapping[str, str] | None = None):
     add_publishing_job(scheduler, deps.jobs.publish)
     add_comments_job(scheduler, deps.jobs.comments)
     add_drive_sync_job(scheduler, deps.jobs.sync)
+    add_instagram_refresh_job(scheduler, lambda: _instagram_refresh(app.state.instagram, app.state.deps.session_factory))
     add_auto_approve_job(scheduler, lambda: _auto_approve(deps.session_factory))
     add_backup_job(scheduler, lambda: _backup(app.state.database_path, app.state.backup_dir))
     scheduler.start()
     app.state.scheduler = scheduler
     return app
+
+
+def _instagram_refresh(connector, session_factory) -> None:
+    with session_factory() as session:
+        connector.refresh_if_due(session, utcnow())
 
 
 def _backup(database_path: Path, backup_dir: Path) -> None:

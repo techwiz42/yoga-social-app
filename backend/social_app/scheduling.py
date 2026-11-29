@@ -12,6 +12,7 @@ COMMENTS_JOB_ID = "comments"
 AUTO_APPROVE_JOB_ID = "auto_approve"
 BACKUP_JOB_ID = "backup"
 DRIVE_SYNC_JOB_ID = "drive_sync"
+INSTAGRAM_REFRESH_JOB_ID = "instagram_refresh"
 
 
 def add_drafting_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
@@ -44,3 +45,9 @@ def add_backup_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
 def add_drive_sync_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
     """Look for new photos and changed class sets in Drive every hour."""
     scheduler.add_job(run, IntervalTrigger(hours=1, timezone=PACIFIC), id=DRIVE_SYNC_JOB_ID, replace_existing=True)
+
+
+def add_instagram_refresh_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
+    """Refresh the Instagram token (if it is at least a day old) every morning at 04:00 Pacific."""
+    scheduler.add_job(run, CronTrigger(hour=4, minute=0, timezone=PACIFIC), id=INSTAGRAM_REFRESH_JOB_ID,
+                      replace_existing=True)

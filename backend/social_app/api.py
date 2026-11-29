@@ -42,6 +42,7 @@ class AppDeps:
     image_url_secret: bytes | None
     jobs: Jobs
     search: Callable[..., Any] = None
+    instagram: Any = None
     clock: Callable[[], datetime] = utcnow
     frontend_dir: Path | None = None
 
@@ -233,6 +234,27 @@ def create_app(deps: AppDeps) -> FastAPI:
                         headers={"Content-Disposition": f'inline; filename="{filename}"',
                                  "Cache-Control": "private, no-store"})
 
+    @app.get("/api/instagram/connect")
+    def instagram_connect(user: auth.User = Depends(owner), session: Session = Depends(session_scope)):
+        if deps.instagram is None:
+            raise HTTPException(status_code=503, detail="Instagram is not configured")
+        return RedirectResponse(deps.instagram.start(session), status_code=302)
+
+    @app.get("/api/instagram/callback")
+    def instagram_callback(code: str, state: str, user: auth.User = Depends(owner),
+                           session: Session = Depends(session_scope)):
+        from .token_check import TokenError
+
+        if deps.instagram is None:
+            raise HTTPException(status_code=503, detail="Instagram is not configured")
+        try:
+            deps.instagram.finish(session, code.split("#")[0], state, deps.clock())
+        except TokenError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        session.add(AuditEntry(actor=user.role, action="instagram_connected", target="instagram"))
+        session.commit()
+        return RedirectResponse("/", status_code=302)
+
     @app.get("/api/inbox")
     def inbox(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         items = session.scalars(select(InboxItem).where(InboxItem.resolved_at.is_(None))
@@ -280,8 +302,12 @@ def create_app(deps: AppDeps) -> FastAPI:
             AuditEntry.action.in_(["publish", "dry_run_publish"])).order_by(AuditEntry.created_at.desc())).first()
         errors = session.query(AuditEntry).filter(AuditEntry.action.in_(["publish_failed", "owner_alert"]),
                                                   AuditEntry.created_at >= day_ago).count()
+        connected = session.get(Setting, "ig_user_id")
+        expires = session.get(Setting, "ig_token_expires_at")
         return {
             "posting_paused": _paused(session),
+            "instagram_connected": connected is not None,
+            "instagram_token_expires_at": expires.value_json if expires is not None else None,
             "last_publish_run": last_publish.isoformat() if last_publish else None,
             "open_inbox_items": session.query(InboxItem).filter(InboxItem.resolved_at.is_(None)).count(),
             "claude_tokens_today": tokens_used_since(session, start_of_day),

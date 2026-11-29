@@ -9,7 +9,7 @@ from sqlalchemy import select
 from social_app.config import Settings
 from social_app.models import InboxItem, Setting
 from social_app.tokens import TokenDecryptionError, decrypt, encrypt
-from social_app.token_check import TOKEN_SETTING, check_token, load_token, store_token
+from social_app.token_check import TOKEN_SETTING, load_token, store_token
 
 KEY = bytes(range(32))
 NOW = datetime(2026, 11, 28, 12, 0)
@@ -57,89 +57,103 @@ def test_the_token_key_must_be_32_bytes():
         Settings.from_env({"TOKEN_ENC_KEY": base64.b64encode(b"short").decode()})
 
 
-# ---- daily token check ---------------------------------------------------------------------------------------
+# ---- Instagram connection ---------------------------------------------------------------------------------
 
-def stub(debug=None, exchange=None, debug_status=200, exchange_status=200, calls=None):
+from datetime import timedelta  # noqa: E402
+
+from social_app.instagram_connect import InstagramConnector, REFRESHED_SETTING, USER_SETTING  # noqa: E402
+from social_app.token_check import TokenError  # noqa: E402
+
+REDIRECT = "https://yogi.example.com/api/instagram/callback"
+
+
+def connector(handler):
+    return InstagramConnector(httpx.Client(transport=httpx.MockTransport(handler)), "app-id", "app-secret",
+                              REDIRECT, KEY)
+
+
+def test_connecting_sends_the_owner_to_instagram_with_the_publishing_and_comment_scopes(session):
+    from urllib.parse import parse_qs, urlsplit
+
+    url = connector(lambda r: httpx.Response(500)).start(session)
+    query = parse_qs(urlsplit(url).query)
+    assert url.startswith("https://www.instagram.com/oauth/authorize?")
+    assert query["client_id"] == ["app-id"] and query["response_type"] == ["code"]
+    assert set(query["scope"][0].split(",")) == {"instagram_business_basic", "instagram_business_content_publish",
+                                                  "instagram_business_manage_comments"}
+    assert session.get(Setting, "ig_oauth_state").value_json == query["state"][0]
+
+
+def test_finishing_stores_the_long_lived_token_encrypted_and_the_account_id(session):
+    now = datetime(2026, 12, 1, 9, 0)
+
     def handler(request):
-        if calls is not None:
-            calls.append(request.url.path)
-        if request.url.path.endswith("/debug_token"):
-            body = debug if debug is not None else {"data": {"is_valid": True, "expires_at": 0}}
-            return httpx.Response(debug_status, json=body)
-        if request.url.path.endswith("/oauth/access_token"):
-            body = exchange if exchange is not None else {"access_token": "EAAB-new"}
-            return httpx.Response(exchange_status, json=body)
-        return httpx.Response(404, json={})
-    return httpx.Client(transport=httpx.MockTransport(handler))
+        if request.url.host == "api.instagram.com":
+            return httpx.Response(200, json={"access_token": "SHORT-TOKEN", "user_id": 17841})
+        assert request.url.params["grant_type"] == "ig_exchange_token"
+        return httpx.Response(200, json={"access_token": "LONG-TOKEN-VALUE", "expires_in": 5184000})
+
+    conn = connector(handler)
+    conn.start(session)
+    state = session.get(Setting, "ig_oauth_state").value_json
+    assert conn.finish(session, "the-code", state, now) == "17841"
+    assert load_token(session, KEY) == "LONG-TOKEN-VALUE"
+    assert "LONG-TOKEN-VALUE" not in session.get(Setting, TOKEN_SETTING).value_json
+    assert session.get(Setting, USER_SETTING).value_json == "17841"
+    assert session.get(Setting, "ig_oauth_state") is None
 
 
-def run_check(session, http):
-    return check_token(session, http, graph_version="v99.0", app_id="app", app_secret="shh", key=KEY, now=NOW)
+def test_a_state_can_be_used_once_and_only_by_the_owner_who_started_it(session):
+    now = datetime(2026, 12, 1, 9, 0)
+    conn = connector(lambda r: httpx.Response(200, json={"access_token": "t", "user_id": 1, "expires_in": 1}))
+    conn.start(session)
+    state = session.get(Setting, "ig_oauth_state").value_json
+    with pytest.raises(TokenError, match="expired or was already used"):
+        conn.finish(session, "code", "forged-state", now)
+    conn.finish(session, "code", state, now)
+    with pytest.raises(TokenError, match="expired or was already used"):
+        conn.finish(session, "code", state, now)
 
 
-def test_a_token_with_time_to_spare_is_left_alone(session):
-    store_token(session, KEY, "EAAB-old")
+def test_a_refused_code_exchange_is_reported_and_stores_nothing(session):
+    conn = connector(lambda r: httpx.Response(400, json={"error_message": "Invalid code"}))
+    conn.start(session)
+    state = session.get(Setting, "ig_oauth_state").value_json
+    with pytest.raises(TokenError, match="Invalid code"):
+        conn.finish(session, "bad", state, datetime(2026, 12, 1))
+    assert session.get(Setting, TOKEN_SETTING) is None
+
+
+def test_the_token_is_refreshed_when_it_is_a_day_old(session):
+    now = datetime(2026, 12, 2, 4, 0)
+    store_token(session, KEY, "OLD")
+    session.add(Setting(key=REFRESHED_SETTING, value_json=(now - timedelta(hours=25)).isoformat()))
+    session.commit()
+    conn = connector(lambda r: httpx.Response(200, json={"access_token": "NEW", "expires_in": 5184000}))
+    assert conn.refresh_if_due(session, now) == "refreshed"
+    assert load_token(session, KEY) == "NEW"
+
+
+def test_a_recent_token_is_not_refreshed_again(session):
+    now = datetime(2026, 12, 2, 4, 0)
+    store_token(session, KEY, "CURRENT")
+    session.add(Setting(key=REFRESHED_SETTING, value_json=(now - timedelta(hours=3)).isoformat()))
+    session.commit()
     calls = []
-    expires = NOW + timedelta(days=60)
-    http = stub(debug={"data": {"is_valid": True, "expires_at": unix(expires)}}, calls=calls)
-    status = run_check(session, http)
-    assert status.state == "ok" and status.expires_at == expires
-    assert not any(path.endswith("/oauth/access_token") for path in calls)
-
-
-def test_a_token_that_never_expires_is_ok(session):
-    store_token(session, KEY, "EAAB-old")
-    assert run_check(session, stub()).state == "ok"
-
-
-def test_a_token_expiring_within_two_weeks_is_refreshed_and_stored_encrypted(session):
-    store_token(session, KEY, "EAAB-old")
-    expires = NOW + timedelta(days=5)
-    http = stub(debug={"data": {"is_valid": True, "expires_at": unix(expires)}})
-    status = run_check(session, http)
-    assert status.state == "refreshed"
-    assert load_token(session, KEY) == "EAAB-new"
-    stored = session.get(Setting, TOKEN_SETTING).value_json
-    assert "EAAB-new" not in stored
+    conn = connector(lambda r: calls.append(r) or httpx.Response(200, json={}))
+    assert conn.refresh_if_due(session, now) == "ok"
+    assert calls == []
 
 
 def test_a_failed_refresh_alerts_the_owner_and_keeps_the_old_token(session):
-    store_token(session, KEY, "EAAB-old")
-    expires = NOW + timedelta(days=5)
-    http = stub(debug={"data": {"is_valid": True, "expires_at": unix(expires)}},
-                exchange={"error": {"message": "App not authorized"}}, exchange_status=400)
-    status = run_check(session, http)
-    assert status.state == "needs_attention"
-    assert load_token(session, KEY) == "EAAB-old"
-    alert = session.scalars(select(InboxItem).where(InboxItem.kind == "owner_alert")).one()
-    assert "could not be refreshed" in alert.detail
-
-
-def test_a_token_meta_reports_as_invalid_raises_an_alert(session):
-    store_token(session, KEY, "EAAB-old")
-    http = stub(debug={"data": {"is_valid": False}})
-    assert run_check(session, http).state == "needs_attention"
+    now = datetime(2026, 12, 2, 4, 0)
+    store_token(session, KEY, "OLD")
+    session.add(Setting(key=REFRESHED_SETTING, value_json=(now - timedelta(days=2)).isoformat()))
+    session.commit()
+    conn = connector(lambda r: httpx.Response(400, json={"error": {"message": "token expired"}}))
+    assert conn.refresh_if_due(session, now) == "needs_attention"
+    assert load_token(session, KEY) == "OLD"
     assert session.query(InboxItem).filter(InboxItem.kind == "owner_alert").count() == 1
-
-
-def test_a_failed_check_request_alerts_instead_of_crashing(session):
-    store_token(session, KEY, "EAAB-old")
-    http = stub(debug={"error": {"message": "temporarily unavailable"}}, debug_status=500)
-    assert run_check(session, http).state == "needs_attention"
-    assert session.query(InboxItem).filter(InboxItem.kind == "owner_alert").count() == 1
-
-
-def test_no_stored_token_is_reported_clearly(session):
-    with pytest.raises(Exception, match="no Meta token"):
-        run_check(session, stub())
-
-
-def test_the_token_is_never_written_to_the_log_file_or_inbox(session):
-    store_token(session, KEY, "EAAB-old")
-    http = stub(debug={"data": {"is_valid": False}})
-    run_check(session, http)
-    text = json.dumps([row.detail for row in session.scalars(select(InboxItem)).all()])
-    assert "EAAB-old" not in text
 
 
 def test_the_token_command_stores_only_the_encrypted_form(tmp_path, monkeypatch, capsys):
