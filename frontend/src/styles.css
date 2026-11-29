@@ -4,8 +4,8 @@
   --paper: #fbfaf7;
   --card: #ffffff;
   --line: #e4e1d9;
-  --accent: #3d6b57;
-  --accent-dark: #2f5444;
+  --accent: #0f766e;
+  --accent-dark: #115e59;
   --warn: #a4462f;
   --ok: #2f6b45;
   color-scheme: light dark;
@@ -18,8 +18,8 @@
     --paper: #171a18;
     --card: #20241f;
     --line: #353b35;
-    --accent: #7fb49a;
-    --accent-dark: #9cc8b1;
+    --accent: #5eead4;
+    --accent-dark: #99f6e4;
     --warn: #e08a72;
     --ok: #8ccca4;
   }
