@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { api, type Role } from "../api";
+import { api } from "../api";
 import { errorText, Notice } from "../components";
 
 interface Status { connected: boolean; username: string | null; token_expires_at: string | null; configured: boolean }
 
-export function InstagramConnection({ role }: { role: Role }) {
+export function InstagramConnection() {
   const [status, setStatus] = useState<Status | null>(null);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [learning, setLearning] = useState(false);
@@ -40,7 +40,7 @@ export function InstagramConnection({ role }: { role: Role }) {
         <p>Not connected. Connect the Instagram account that posts for the studio. You will be asked to sign in to Instagram.</p>
       )}
       <a className="button primary" href="/api/instagram/connect">{status.connected ? "Connect a different account" : "Connect Instagram"}</a>
-      {status.connected && role === "owner" && (
+      {status.connected && (
         <div className="actions">
           <button disabled={learning} onClick={learn}>{learning ? "Reading posts…" : "Learn from my posts"}</button>
         </div>

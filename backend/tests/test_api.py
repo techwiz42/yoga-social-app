@@ -573,3 +573,18 @@ def test_the_instagram_callback_needs_the_connection_state_not_a_session(session
         assert check.get(Setting, "ig_user_id").value_json == "17841"
     refused = client.get("/api/instagram/callback", params={"code": "c", "state": "forged"}, follow_redirects=False)
     assert refused.status_code == 400
+
+
+def test_the_instructor_can_learn_from_her_own_posts(session_factory):
+    from social_app.api import create_app
+
+    calls = []
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None, learn=lambda: calls.append(1) or {"posts_read": 0}),
+        clock=lambda: NOW)
+    client = TestClient(create_app(deps), base_url="https://testserver")
+    client.headers.update(basic(INSTRUCTOR))
+    assert client.post("/api/jobs/learn-style").status_code == 200
+    assert calls == [1]

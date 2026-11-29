@@ -453,7 +453,7 @@ def create_app(deps: AppDeps) -> FastAPI:
         return deps.jobs.sync()
 
     @app.post("/api/jobs/learn-style")
-    def run_learn(user: auth.User = Depends(owner)):
+    def run_learn(user: auth.User = Depends(get_user)):
         if deps.jobs.learn is None:
             raise HTTPException(status_code=503, detail="learning from posts is not configured")
         return deps.jobs.learn()

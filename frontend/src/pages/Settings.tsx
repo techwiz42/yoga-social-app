@@ -48,7 +48,7 @@ export function Settings({ role }: { role: Role }) {
         <button className="primary" onClick={save}>Save</button>
       </div>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <InstagramConnection role={role} />
+      <InstagramConnection />
     </section>
   );
 }
