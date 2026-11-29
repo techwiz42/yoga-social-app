@@ -4,6 +4,8 @@ from typing import Any
 
 import httpx
 
+from .comments import IncomingComment
+
 GRAPH_HOST = "https://graph.facebook.com"
 PLATFORMS = ("instagram", "facebook")
 
@@ -47,6 +49,39 @@ class MetaClient:
             return self._publish_facebook(caption, image_url)
         raise MetaError(f"unknown platform {platform!r}")
 
+    def list_comments(self, platform: str, platform_post_id: str) -> list[IncomingComment]:
+        if platform == "instagram":
+            path = f"/{platform_post_id}/comments"
+            fields = {"fields": "id,text,username"}
+            author_key = "username"
+        elif platform == "facebook":
+            path = f"/{platform_post_id}/comments"
+            fields = {"fields": "id,message,from{name}"}
+            author_key = None
+        else:
+            raise MetaError(f"unknown platform {platform!r}")
+        comments: list[IncomingComment] = []
+        body = self._request("GET", path, params=fields)
+        while True:
+            for item in body.get("data", []):
+                text = item.get("text") if platform == "instagram" else item.get("message")
+                if text is None:
+                    continue
+                author = item.get(author_key) if author_key else (item.get("from") or {}).get("name")
+                comments.append(IncomingComment(platform_comment_id=item["id"], author=author, text=text))
+            next_url = (body.get("paging") or {}).get("next")
+            if not next_url:
+                return comments
+            body = self._request_url("GET", next_url)
+
+    def reply(self, platform: str, platform_comment_id: str, text: str) -> None:
+        if platform == "instagram":
+            self._request("POST", f"/{platform_comment_id}/replies", {"message": text})
+        elif platform == "facebook":
+            self._request("POST", f"/{platform_comment_id}/comments", {"message": text})
+        else:
+            raise MetaError(f"unknown platform {platform!r}")
+
     def _publish_instagram(self, caption: str, image_url: str) -> str:
         container = self._request("POST", f"/{self._ig}/media", {"image_url": image_url, "caption": caption})["id"]
         self._wait_until_ready(container)
@@ -71,7 +106,11 @@ class MetaClient:
 
     def _request(self, method: str, path: str, data: dict[str, Any] | None = None,
                  params: dict[str, Any] | None = None) -> dict[str, Any]:
-        response = self._http.request(method, f"{self._base}{path}", data=data, params=params, headers=self._headers)
+        return self._request_url(method, f"{self._base}{path}", data=data, params=params)
+
+    def _request_url(self, method: str, url: str, data: dict[str, Any] | None = None,
+                     params: dict[str, Any] | None = None) -> dict[str, Any]:
+        response = self._http.request(method, url, data=data, params=params, headers=self._headers)
         try:
             body = response.json() if response.content else {}
         except ValueError:
