@@ -1,3 +1,5 @@
+import threading
+from collections import OrderedDict
 import csv
 import io
 from pathlib import Path
@@ -110,6 +112,32 @@ def _post_view(post: Post) -> dict[str, Any]:
 def _paused(session: Session) -> bool:
     row = session.get(Setting, "posting_paused")
     return bool(row and row.value_json)
+
+
+class _RenderedImages:
+    """A small cache of rendered post images, so the review screens do not wait on Drive and rendering each time."""
+
+    def __init__(self, size: int = 64):
+        self._size = size
+        self._items: "OrderedDict[tuple, bytes]" = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            if key in self._items:
+                self._items.move_to_end(key)
+                return self._items[key]
+        return None
+
+    def put(self, key, value: bytes) -> None:
+        with self._lock:
+            self._items[key] = value
+            self._items.move_to_end(key)
+            while len(self._items) > self._size:
+                self._items.popitem(last=False)
+
+
+_post_images = _RenderedImages()
 
 
 def create_app(deps: AppDeps) -> FastAPI:
@@ -306,8 +334,12 @@ def create_app(deps: AppDeps) -> FastAPI:
         media = session.get(Media, post.media_ids[0])
         if media is None:
             raise HTTPException(status_code=404, detail="photo not found")
-        jpeg = render_post_image(deps.drive.download(media.drive_file_id), post.caption, deps.font_path)
-        return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+        key = (post.id, media.id, post.caption, deps.font_path)
+        jpeg = _post_images.get(key)
+        if jpeg is None:
+            jpeg = render_post_image(deps.drive.download(media.drive_file_id), post.caption, deps.font_path)
+            _post_images.put(key, jpeg)
+        return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
 
     @app.get("/api/media/{media_id}/thumbnail")
     def media_thumbnail(media_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):

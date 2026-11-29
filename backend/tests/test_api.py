@@ -588,3 +588,32 @@ def test_the_instructor_can_learn_from_her_own_posts(session_factory):
     client.headers.update(basic(INSTRUCTOR))
     assert client.post("/api/jobs/learn-style").status_code == 200
     assert calls == [1]
+
+
+def test_a_rendered_post_image_is_reused_instead_of_fetched_again(session, session_factory):
+    from social_app.api import _post_images
+    from tests.test_post_image import FONT, photo as jpeg_bytes
+    from social_app.models import Media, Post
+
+    session.add(Media(id=90, drive_file_id="drive-90", sha256="a" * 64, width=800, height=600,
+                      people_present=False, has_release=False))
+    session.add(Post(id=90, status="draft", platforms=["instagram"], caption="Warm light.", hashtags=[],
+                     media_ids=[90]))
+    session.commit()
+    calls = []
+
+    class CountingDrive(DriveStub):
+        def download(self, file_id):
+            calls.append(file_id)
+            return jpeg_bytes()
+
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        codec=auth.SessionCodec(SESSION_SECRET), drive=CountingDrive(), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None), font_path=FONT, clock=lambda: NOW)
+    client = TestClient(create_app(deps))
+    client.headers.update(basic(OWNER))
+    _post_images.__init__()
+    assert client.get("/api/posts/90/image").status_code == 200
+    assert client.get("/api/posts/90/image").status_code == 200
+    assert calls == ["drive-90"]
