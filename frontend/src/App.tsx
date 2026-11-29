@@ -3,11 +3,10 @@ import { api, ApiError, type Me } from "./api";
 import { Health } from "./pages/Health";
 import { Inbox } from "./pages/Inbox";
 import { Review } from "./pages/Review";
-import { Search } from "./pages/Search";
-import { ClassPost } from "./pages/ClassPost";
+import { CreatePost } from "./pages/CreatePost";
 import { Settings } from "./pages/Settings";
 
-type Tab = "review" | "classpost" | "search" | "inbox" | "settings" | "health";
+type Tab = "review" | "create" | "inbox" | "settings" | "health";
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -44,8 +43,7 @@ export function App() {
 
   const tabs: [Tab, string][] = [
     ["review", "Review"],
-    ["classpost", "New class post"],
-    ["search", "Search"],
+    ["create", "Create post"],
     ["inbox", "Inbox"],
     ["settings", "Settings"],
     ...(me.role === "owner" ? ([["health", "Health"]] as [Tab, string][]) : []),
@@ -70,8 +68,7 @@ export function App() {
         <button onClick={togglePause}>{paused ? "Resume posting" : "Pause all posting"}</button>
       </div>
       {tab === "review" && <Review role={me.role} />}
-      {tab === "classpost" && <ClassPost />}
-      {tab === "search" && <Search />}
+      {tab === "create" && <CreatePost />}
       {tab === "inbox" && <Inbox />}
       {tab === "settings" && <Settings role={me.role} />}
       {tab === "health" && me.role === "owner" && <Health paused={paused} />}

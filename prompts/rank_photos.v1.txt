@@ -1,0 +1,7 @@
+A yoga teacher has typed an intention for a post. You are given that intention, a number n, and a list of photos with
+short notes describing each one. Choose the photos that best suit the intention, by meaning.
+
+Choose only from the list given. Return at most n, best first. If none suit the intention, return an empty list.
+
+Respond with JSON only, in exactly this shape:
+{"matches": [{"id": 3, "reason": "one short sentence on why it suits the intention"}]}

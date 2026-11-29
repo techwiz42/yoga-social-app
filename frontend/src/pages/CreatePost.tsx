@@ -1,0 +1,147 @@
+import { useEffect, useState } from "react";
+import { api, ApiError, type Post } from "../api";
+import { errorText, Notice } from "../components";
+
+interface SetHit { id: number; title: string; reason: string; link: string }
+interface PhotoHit { id: number; notes: string; reason: string }
+
+export function CreatePost() {
+  const [intention, setIntention] = useState("");
+  const [n, setN] = useState(5);
+  const [sets, setSets] = useState<SetHit[] | null>(null);
+  const [photos, setPhotos] = useState<PhotoHit[] | null>(null);
+  const [setId, setSetId] = useState<number | null>(null);
+  const [photoId, setPhotoId] = useState<number | null>(null);
+  const [dates, setDates] = useState<string[]>([]);
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("18:00");
+  const [searching, setSearching] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const [made, setMade] = useState<Post | null>(null);
+  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    api.suggestedDates().then((d) => {
+      setDates(d);
+      setDate(d[0] ?? "");
+    }).catch((e) => setMessage({ tone: "error", text: errorText(e) }));
+  }, []);
+
+  async function search() {
+    setSearching(true);
+    setMessage(null);
+    setSetId(null);
+    setPhotoId(null);
+    try {
+      const [setResult, photoResult] = await Promise.allSettled([
+        api.searchClassSets(intention, n),
+        api.searchPhotos(intention, n),
+      ]);
+      const errors: string[] = [];
+      if (setResult.status === "fulfilled") setSets(setResult.value);
+      else errors.push(`Class sets: ${errorText(setResult.reason)}`);
+      if (photoResult.status === "fulfilled") setPhotos(photoResult.value);
+      else errors.push(`Photos: ${errorText(photoResult.reason)}`);
+      if (errors.length > 0) setMessage({ tone: "error", text: errors.join(" ") });
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function draft() {
+    if (setId === null || photoId === null) return;
+    setDrafting(true);
+    setMessage(null);
+    try {
+      const post = await api.createClassPost({ class_set_id: setId, media_id: photoId, date, time });
+      setMade(post);
+      setMessage({ tone: "info", text: "Drafted. It is in Review for approval." });
+    } catch (e) {
+      setMessage({ tone: "error", text: e instanceof ApiError ? e.message : errorText(e) });
+    } finally {
+      setDrafting(false);
+    }
+  }
+
+  return (
+    <section>
+      <h2>Create post</h2>
+      <p className="muted">Describe the class or the mood, and search the class sets and the photos. Choose one of each, then a date and time.</p>
+      <textarea rows={2} value={intention} onChange={(e) => setIntention(e.target.value)} aria-label="Intention"
+        placeholder="For example: quieting, not sleepy" />
+      <div className="toolbar">
+        <label>Show <input type="number" min={1} max={50} value={n} aria-label="Number of results"
+          onChange={(e) => setN(Number(e.target.value))} /> best</label>
+        <button className="primary" disabled={searching || intention.trim() === ""} onClick={search}>
+          {searching ? "Searching…" : "Search"}
+        </button>
+      </div>
+      {message && <Notice tone={message.tone}>{message.text}</Notice>}
+
+      {sets && sets.length > 0 && (
+        <>
+          <h3>Class sets</h3>
+          <ol className="list">
+            {sets.map((hit) => (
+              <li key={hit.id} className={`card choice ${setId === hit.id ? "selected" : ""}`}>
+                <label>
+                  <input type="radio" name="set" checked={setId === hit.id} onChange={() => setSetId(hit.id)} />
+                  <strong> {hit.title}</strong>
+                </label>
+                <p>{hit.reason}</p>
+                <a href={hit.link} target="_blank" rel="noreferrer">Open the set</a>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+
+      {photos && photos.length > 0 && (
+        <>
+          <h3>Photos</h3>
+          <ol className="list">
+            {photos.map((hit) => (
+              <li key={hit.id} className={`card choice ${photoId === hit.id ? "selected" : ""}`}>
+                <label>
+                  <input type="radio" name="photo" checked={photoId === hit.id} onChange={() => setPhotoId(hit.id)} />
+                  <strong> Photo {hit.id}</strong>
+                </label>
+                <p>{hit.notes}</p>
+                <p className="muted">{hit.reason}</p>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+
+      {(sets !== null || photos !== null) && (
+        <div className="draft-box">
+          <div className="toolbar">
+            <label className="field">Date
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Class date" />
+            </label>
+            <label className="field">Time
+              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Class time" />
+            </label>
+          </div>
+          {dates.length > 0 && (
+            <p className="muted">Regular days: {dates.map((d) => (
+              <button key={d} className="chip" onClick={() => setDate(d)}>{d}</button>
+            ))}</p>
+          )}
+          <button className="primary" disabled={drafting || setId === null || photoId === null || !date || !time}
+            onClick={draft}>
+            {drafting ? "Drafting…" : "Draft the post"}
+          </button>
+        </div>
+      )}
+
+      {made && (
+        <article className="card">
+          <p className="caption">{made.caption}</p>
+          {made.flag_reason && <p className="flag">Held: {made.flag_reason}</p>}
+        </article>
+      )}
+    </section>
+  );
+}

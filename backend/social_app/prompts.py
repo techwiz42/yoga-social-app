@@ -10,6 +10,7 @@ ACTIVE_VERSIONS = {
     "rank_class_sets": "v1",
     "summarize_scanned_set": "v1",
     "compose_class_post": "v1",
+    "rank_photos": "v1",
 }
 
 

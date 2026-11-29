@@ -104,3 +104,5 @@ select { width: auto; max-width: 100%; }
 .field { display: block; margin: 10px 0; }
 .field select, .field input { margin-top: 4px; }
 .chip { margin: 0 4px 4px 0; padding: 2px 8px; font-size: 0.85rem; }
+.choice.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.draft-box { margin-top: 16px; }

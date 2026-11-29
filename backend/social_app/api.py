@@ -242,6 +242,21 @@ def create_app(deps: AppDeps) -> FastAPI:
                         headers={"Content-Disposition": f'inline; filename="{filename}"',
                                  "Cache-Control": "private, no-store"})
 
+    @app.post("/api/photos/search")
+    def search_photos_route(body: SearchBody, user: auth.User = Depends(get_user),
+                            session: Session = Depends(session_scope)):
+        from .photo_search import search_photos
+
+        if deps.claude is None:
+            raise HTTPException(status_code=503, detail="photo search is not configured")
+        try:
+            hits = search_photos(session, deps.claude, body.intention, body.n)
+        except SearchError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        session.add(AuditEntry(actor=user.role, action="search_photos", target="media", detail_json={"n": body.n}))
+        session.commit()
+        return [{"id": h.media_id, "notes": h.notes, "reason": h.reason} for h in hits]
+
     @app.get("/api/class-sets")
     def list_class_sets(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         rows = session.scalars(select(ClassSet).order_by(ClassSet.title)).all()
