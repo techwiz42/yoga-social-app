@@ -136,10 +136,17 @@ def score_styles(session: Session, together, drive, style: str | None = None) ->
     return {"scored": scored, "failed": failed}
 
 
-def styled_photos(eligible: list, threshold: float = STYLE_FIT_THRESHOLD) -> list:
-    """Photos for drafting: those that fit the learned look, best fit first. Photos not yet scored (for example, added
-    since the look was last learned) follow them, so nothing is lost. Photos that scored below the threshold are left out."""
-    fitting = sorted((m for m in eligible if m.style_fit is not None and m.style_fit >= threshold),
-                     key=lambda m: (m.style_fit, m.score or 0), reverse=True)
+MIN_DRAFT_PHOTOS = 8
+
+
+def styled_photos(eligible: list, threshold: float = STYLE_FIT_THRESHOLD, minimum: int = MIN_DRAFT_PHOTOS) -> list:
+    """Photos for drafting, best fit first. Photos below the threshold are dropped, but at least `minimum` of the
+    best-fitting photos are always kept, so a sparse library still gives drafting a real choice. Photos not yet
+    scored (for example, added since the look was last learned) are kept after the scored ones."""
+    scored = sorted((m for m in eligible if m.style_fit is not None),
+                    key=lambda m: (m.style_fit, m.score or 0), reverse=True)
+    fitting = [m for m in scored if m.style_fit >= threshold]
+    if len(fitting) < minimum:
+        fitting = scored[:minimum]
     unscored = [m for m in eligible if m.style_fit is None]
     return fitting + unscored

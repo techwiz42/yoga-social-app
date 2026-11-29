@@ -127,8 +127,18 @@ def test_photos_that_fit_the_look_come_first_and_poor_fits_are_left_out():
     def photo(id, fit, score=5.0):
         return Media(id=id, drive_file_id=f"f{id}", sha256="a" * 64, width=1, height=1, score=score, style_fit=fit)
 
-    chosen = styled_photos([photo(1, 3.0), photo(2, 8.0), photo(3, 6.0), photo(4, None)])
+    chosen = styled_photos([photo(1, 3.0), photo(2, 8.0), photo(3, 6.0), photo(4, None)], minimum=2)
     assert [m.id for m in chosen] == [2, 3, 4]
+
+
+def test_drafting_always_keeps_a_real_choice_of_the_best_fitting_photos():
+    from social_app.models import Media
+    from social_app.style_learning import styled_photos
+
+    photos = [Media(id=i, drive_file_id=f"f{i}", sha256="a" * 64, width=1, height=1, score=5.0,
+                    style_fit=float(i)) for i in range(1, 11)]
+    chosen = styled_photos(photos)
+    assert [m.id for m in chosen] == [10, 9, 8, 7, 6, 5, 4, 3]
 
 
 def test_every_photo_that_may_be_drafted_is_scored_against_the_look(session, session_factory):
