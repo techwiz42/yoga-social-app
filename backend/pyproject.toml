@@ -13,10 +13,12 @@ dependencies = [
     "google-api-python-client",
     "google-auth",
     "anthropic",
+    "httpx",
+    "cryptography",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx", "reportlab"]
+dev = ["pytest", "reportlab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

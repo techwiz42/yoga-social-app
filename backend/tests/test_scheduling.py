@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from social_app.drafting import next_month
-from social_app.scheduling import DRAFTING_JOB_ID, PACIFIC, add_drafting_job
+from social_app.scheduling import DRAFTING_JOB_ID, PACIFIC, PUBLISHING_JOB_ID, add_drafting_job, add_publishing_job
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
@@ -23,3 +23,10 @@ def test_the_drafting_job_is_registered_with_that_schedule():
 def test_next_month_rolls_over_the_year():
     assert next_month(datetime(2026, 11, 25).date()) == (2026, 12)
     assert next_month(datetime(2026, 12, 25).date()) == (2027, 1)
+
+
+def test_publishing_runs_hourly():
+    scheduler = BackgroundScheduler(timezone=PACIFIC)
+    add_publishing_job(scheduler, lambda: None)
+    job = scheduler.get_job(PUBLISHING_JOB_ID)
+    assert job is not None and job.trigger.interval.total_seconds() == 3600
