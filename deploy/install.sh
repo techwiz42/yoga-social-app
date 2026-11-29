@@ -37,6 +37,7 @@ fi
 chmod 600 "$ENV_FILE"
 
 set -a
+# shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
 for name in DATABASE_PATH BACKUP_DIR SESSION_SECRET TOKEN_ENC_KEY IMAGE_URL_SECRET; do

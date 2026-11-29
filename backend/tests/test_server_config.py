@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from social_app import server
@@ -9,13 +11,21 @@ REQUIRED = ("OWNER_EMAIL", "INSTRUCTOR_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIEN
             "DAILY_TOKEN_LIMIT", "REDIRECT_URI", "FRONTEND_DIST", "BACKUP_DIR", "DATABASE_PATH")
 
 
+def migrated_database(tmp_path):
+    from social_app.init_db import migrate
+
+    path = tmp_path / "app.db"
+    migrate(str(path), Path(__file__).resolve().parents[1])
+    return str(path)
+
+
 def full_env(tmp_path, **overrides):
     frontend = tmp_path / "dist"
     frontend.mkdir(exist_ok=True)
     (frontend / "index.html").write_text("<!doctype html><title>app</title>")
     env = {name: "s" * 40 for name in REQUIRED}
     env.update({
-        "DATABASE_PATH": str(tmp_path / "app.db"),
+        "DATABASE_PATH": migrated_database(tmp_path),
         "FRONTEND_DIST": str(frontend),
         "BACKUP_DIR": str(tmp_path / "backups"),
         "TOKEN_ENC_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -55,3 +65,13 @@ def test_the_scheduled_jobs_are_registered_when_the_app_starts(tmp_path, monkeyp
         assert ids == {DRAFTING_JOB_ID, PUBLISHING_JOB_ID, COMMENTS_JOB_ID, AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID}
     finally:
         app.state.scheduler.shutdown(wait=False)
+
+
+def test_the_app_refuses_to_start_on_an_unmigrated_database(tmp_path, monkeypatch):
+    from social_app.init_db import DatabaseNotMigrated
+
+    monkeypatch.setattr(server, "GoogleDriveClient", lambda path: None)
+    monkeypatch.setattr(server.anthropic, "Anthropic", lambda api_key: None)
+    env = full_env(tmp_path, DATABASE_PATH=str(tmp_path / "empty.db"))
+    with pytest.raises(DatabaseNotMigrated, match="expected"):
+        server.make_app(env)

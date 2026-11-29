@@ -2,7 +2,7 @@
 
 ## 1. Data model and publishing state machine
 - [x] 1.1 Set up the backend project (Python 3.12, FastAPI, SQLAlchemy, Pydantic, APScheduler, Pillow) with pytest
-- [ ] 1.2 Create tables `classes`, `media`, `posts`, `comments`, `settings`, `audit_log` with migrations (tables exist, created from the models at install; no migration tool yet)
+- [x] 1.2 Create tables `classes`, `media`, `posts`, `comments`, `settings`, `audit_log` with migrations (Alembic baseline; the app refuses to start on an unmigrated database)
 - [x] 1.3 Implement the post state machine with one transition table and tests for every allowed and refused transition
 - [x] 1.4 Implement the job lock so scheduled and manual runs never overlap, with tests
 

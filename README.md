@@ -111,8 +111,14 @@ on 2026-11-28, and the tests use hand-written response bodies. Confirm them on a
 - Only the owner can change the auto-approval delay, trigger publishing, or download the audit log.
 - Check the VM's memory with the app running and the other apps' load, since the app shares the machine.
 
+## Database changes
+
+The schema is managed with Alembic (`backend/migrations/`). The install script runs `social_app.init_db`, which
+upgrades the database to the newest migration. The app refuses to start on a database that is not at the newest
+migration. To change the schema, add a migration with `alembic revision --autogenerate -m "..."` from the
+`backend` folder, review it, and commit it with the model change.
+
 ## Known gaps
 
-- The schema is created from the models at install time. There is no migration tool yet; a schema change
-  needs a planned migration before deploy.
-- The install script has not been run on a real VM from this repository yet.
+- The install script has been checked for syntax (shellcheck) and the packaging path has been checked in a clean
+  virtualenv, but it has not been run on a real VM yet.

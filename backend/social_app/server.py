@@ -13,7 +13,8 @@ from .api import AppDeps, Jobs, create_app
 from .claude import AnthropicMessages, Claude
 from .comments import run_triage
 from .config import Settings
-from .db import create_schema, make_engine, make_session_factory, utcnow
+from .db import make_engine, make_session_factory, utcnow
+from .init_db import assert_at_head
 from .drafting import draft_month, next_month
 from .drive import GoogleDriveClient
 from .meta import MetaClient
@@ -58,8 +59,8 @@ def build_app(env: Mapping[str, str] | None = None):
     if settings.token_key is None:
         raise RuntimeError("TOKEN_ENC_KEY must be set")
 
+    assert_at_head(e["DATABASE_PATH"])
     engine = make_engine(e["DATABASE_PATH"])
-    create_schema(engine)
     factory = make_session_factory(engine)
 
     http = httpx.Client(timeout=30)

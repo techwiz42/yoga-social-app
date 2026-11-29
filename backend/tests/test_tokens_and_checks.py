@@ -146,11 +146,15 @@ def test_the_token_command_stores_only_the_encrypted_form(tmp_path, monkeypatch,
     import io
     import sys
 
+    from pathlib import Path
+
     from social_app import set_meta_token
-    from social_app.db import create_schema, make_engine, make_session_factory
+    from social_app.db import make_engine, make_session_factory
+    from social_app.init_db import migrate
 
     key = base64.b64encode(KEY).decode()
     db = tmp_path / "app.db"
+    migrate(str(db), Path(__file__).resolve().parents[1])
     monkeypatch.setenv("DATABASE_PATH", str(db))
     monkeypatch.setenv("TOKEN_ENC_KEY", key)
     monkeypatch.setattr(sys, "stdin", io.StringIO("EAAB-plain-token\n"))
