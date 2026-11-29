@@ -147,7 +147,18 @@ function PostCard({ post, role, media, onAction }: CardProps) {
       {post.error && <p className="flag">Publish error: {post.error}</p>}
 
       <div className="ig-preview">
-        {first && <Thumbnail id={first.id} alt={`Photo ${first.id}`} />}
+        {first && (
+          <img
+            className="thumb"
+            src={`/api/posts/${post.id}/image`}
+            alt={`Post preview ${post.id}`}
+            loading="lazy"
+            onError={(event) => {
+              event.currentTarget.onerror = null;
+              event.currentTarget.src = `/api/media/${first.id}/thumbnail`;
+            }}
+          />
+        )}
         {first && first.people_present && !first.has_release && (
           <p className="flag">This photo shows people and has no release, so it will not publish.
             {role === "instructor" && (

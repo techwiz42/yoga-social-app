@@ -17,6 +17,7 @@ def build_router(
     drive: DriveClient,
     secret: bytes,
     clock: Callable[[], datetime],
+    font_path: str = "",
 ) -> APIRouter:
     """Serves crops of released or people-free photos to Meta. A request must carry a signature issued for a
     specific photo and format, and the signature expires. The release rule is checked again at request time,
@@ -36,6 +37,28 @@ def build_router(
                 raise HTTPException(status_code=403)
             data = drive.download(media.drive_file_id)
         jpeg = render_formats(data)[fmt.replace("x", ":")]
+        return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @router.get("/posts/{post_id}/image")
+    def serve_post(post_id: int, exp: int = Query(...), sig: str = Query(...)) -> Response:
+        from .models import Post
+        from .post_image import render_post_image
+        from .signed_urls import verify_post
+
+        if not font_path:
+            raise HTTPException(status_code=503, detail="the post font is not configured")
+        if not verify_post(secret, post_id, exp, sig, clock()):
+            raise HTTPException(status_code=403)
+        with session_factory() as session:
+            post = session.get(Post, post_id)
+            if post is None or not post.media_ids:
+                raise HTTPException(status_code=404)
+            media = session.get(Media, post.media_ids[0])
+            if media is None or release_problem(media.people_present, media.has_release) is not None:
+                raise HTTPException(status_code=403)
+            caption = post.caption
+            data = drive.download(media.drive_file_id)
+        jpeg = render_post_image(data, caption, font_path)
         return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     return router

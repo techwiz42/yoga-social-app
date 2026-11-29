@@ -11,7 +11,7 @@ from social_app.db import utcnow
 from social_app.media_server import build_router
 from social_app.models import Media, Post
 from social_app.publishing import run_publishing
-from social_app.signed_urls import make_image_url_for, sign, verify
+from social_app.signed_urls import make_image_url_for, make_post_image_url_for, sign, verify
 from tests.test_publishing import FakePublisher
 
 SECRET = b"s" * 32
@@ -161,7 +161,7 @@ def test_a_due_post_is_published_with_a_signed_image_link(session):
                      scheduled_at=utcnow() - timedelta(minutes=5)))
     session.commit()
     publisher = FakePublisher()
-    run_publishing(session, publisher, make_image_url_for(BASE, SECRET, utcnow), utcnow(), dry_run=False)
+    run_publishing(session, publisher, make_post_image_url_for(BASE, SECRET, utcnow), utcnow(), dry_run=False)
     _, _, image_url = publisher.calls[0]
-    assert image_url.startswith(f"{BASE}/media/1/4x5?")
-    assert "sig=" in image_url and "exp=" in image_url
+    assert image_url.startswith(f"{BASE}/posts/")
+    assert "/image?" in image_url and "sig=" in image_url and "exp=" in image_url

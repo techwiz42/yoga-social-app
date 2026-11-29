@@ -20,8 +20,8 @@ class FakePublisher:
         return f"{platform}-{len(self.calls)}"
 
 
-def image_url(media_id):
-    return f"https://images.test/{media_id}.jpg"
+def image_url(post):
+    return f"https://images.test/{post.media_ids[0]}.jpg"
 
 
 def ensure_media(session, media_id, **kwargs):

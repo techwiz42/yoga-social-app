@@ -20,7 +20,7 @@ from .instagram_connect import InstagramConnector
 from .meta import MetaClient
 from .publishing import run_publishing
 from .review import auto_approve
-from .signed_urls import make_image_url_for
+from .signed_urls import make_post_image_url_for
 from .together import TogetherClient
 from .token_check import load_token
 
@@ -45,7 +45,7 @@ def build_app(env: Mapping[str, str] | None = None):
     for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH",
                  "INSTRUCTOR_PASSWORD_HASH", "SESSION_SECRET", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET",
                  "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR",
-                 "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID", "TOGETHERAI_API_KEY", "TOGETHERAI_MODEL",
+                 "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID", "POST_FONT_PATH", "TOGETHERAI_API_KEY", "TOGETHERAI_MODEL",
                  "TOGETHERAI_FALLBACK_MODEL"):
         _required(e, name)
     if settings.token_key is None:
@@ -69,7 +69,7 @@ def build_app(env: Mapping[str, str] | None = None):
         instagram = InstagramConnector(http, e["META_APP_ID"], e["META_APP_SECRET"], e["META_CONFIG_ID"],
                                        e["META_GRAPH_VERSION"],
                                        f"{e['PUBLIC_BASE_URL'].rstrip('/')}/api/instagram/callback", settings.token_key)
-    image_url_for = make_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
+    image_url_for = make_post_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
 
     def run_draft(year: int, month: int):
         with factory() as session:
@@ -133,6 +133,7 @@ def build_app(env: Mapping[str, str] | None = None):
         search=run_search,
         instagram=instagram,
         claude=claude,
+        font_path=e["POST_FONT_PATH"],
         clock=utcnow,
         frontend_dir=Path(e["FRONTEND_DIST"]),
     )

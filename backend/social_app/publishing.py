@@ -102,7 +102,7 @@ def run_publishing(
 
             post.status = move(post.status, PostStatus.SCHEDULED).value
             session.commit()
-            image_url = image_url_for(post.media_ids[0])
+            image_url = image_url_for(post)
             ids: dict[str, str] = {}
             errors: dict[str, str] = {}
             for platform in post.platforms:

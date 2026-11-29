@@ -46,6 +46,7 @@ class AppDeps:
     search: Callable[..., Any] = None
     instagram: Any = None
     claude: Any = None
+    font_path: str = ""
     clock: Callable[[], datetime] = utcnow
     frontend_dir: Path | None = None
 
@@ -113,7 +114,8 @@ def _paused(session: Session) -> bool:
 
 def create_app(deps: AppDeps) -> FastAPI:
     app = FastAPI(title="social-app", docs_url=None, redoc_url=None, openapi_url=None)
-    app.include_router(build_router(deps.session_factory, deps.drive, deps.image_url_secret, deps.clock))
+    app.include_router(build_router(deps.session_factory, deps.drive, deps.image_url_secret, deps.clock,
+                                    font_path=deps.font_path))
 
     def session_scope():
         with deps.session_factory() as session:
@@ -290,6 +292,22 @@ def create_app(deps: AppDeps) -> FastAPI:
         return [{"id": h.media_id, "notes": h.notes, "reason": h.reason} for h in hits]
 
     thumbnails: dict[int, bytes] = {}
+
+    @app.get("/api/posts/{post_id}/image")
+    def post_preview(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        """The post as it will be published: the rendered image, for the review screens."""
+        from .post_image import render_post_image
+
+        post = session.get(Post, post_id)
+        if post is None or not post.media_ids:
+            raise HTTPException(status_code=404, detail="post not found")
+        if not deps.font_path or deps.drive is None:
+            raise HTTPException(status_code=503, detail="post images are not configured")
+        media = session.get(Media, post.media_ids[0])
+        if media is None:
+            raise HTTPException(status_code=404, detail="photo not found")
+        jpeg = render_post_image(deps.drive.download(media.drive_file_id), post.caption, deps.font_path)
+        return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
     @app.get("/api/media/{media_id}/thumbnail")
     def media_thumbnail(media_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
