@@ -42,7 +42,8 @@ def build_app(env: Mapping[str, str] | None = None):
     settings = Settings.from_env(e)
     for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH",
                  "INSTRUCTOR_PASSWORD_HASH", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET",
-                 "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR"):
+                 "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR",
+                 "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID"):
         _required(e, name)
     if settings.token_key is None:
         raise RuntimeError("TOKEN_ENC_KEY must be set")
@@ -77,6 +78,13 @@ def build_app(env: Mapping[str, str] | None = None):
             report = run_publishing(session, client, image_url_for, utcnow(), dry_run=dry_run)
             return report.__dict__
 
+    def run_sync():
+        from .drive_sync import sync
+
+        with factory() as session:
+            report = sync(session, drive, claude, e["PHOTO_FOLDER_ID"], e["CLASS_SETS_FOLDER_ID"])
+            return report.__dict__
+
     def run_comments():
         with factory() as session:
             if not settings.live_publishing:
@@ -91,7 +99,7 @@ def build_app(env: Mapping[str, str] | None = None):
         basic=basic,
         drive=drive,
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
-        jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments),
+        jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync),
         clock=utcnow,
         frontend_dir=Path(e["FRONTEND_DIST"]),
     )
@@ -115,7 +123,7 @@ def make_app(env: Mapping[str, str] | None = None):
     from apscheduler.schedulers.background import BackgroundScheduler
 
     from .scheduling import (PACIFIC, add_auto_approve_job, add_backup_job, add_comments_job, add_drafting_job,
-                             add_publishing_job)
+                             add_drive_sync_job, add_publishing_job)
 
     app = build_app(env)
     deps = app.state.deps
@@ -123,6 +131,7 @@ def make_app(env: Mapping[str, str] | None = None):
     add_drafting_job(scheduler, lambda: deps.jobs.draft(*next_month(utcnow().date())))
     add_publishing_job(scheduler, deps.jobs.publish)
     add_comments_job(scheduler, deps.jobs.comments)
+    add_drive_sync_job(scheduler, deps.jobs.sync)
     add_auto_approve_job(scheduler, lambda: _auto_approve(deps.session_factory))
     add_backup_job(scheduler, lambda: _backup(app.state.database_path, app.state.backup_dir))
     scheduler.start()

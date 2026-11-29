@@ -29,6 +29,7 @@ class Jobs:
     draft: Callable[[int, int], Any]
     publish: Callable[[], Any]
     comments: Callable[[], Any]
+    sync: Callable[[], Any] | None = None
 
 
 @dataclass
@@ -257,6 +258,12 @@ def create_app(deps: AppDeps) -> FastAPI:
         if _paused(session):
             raise HTTPException(status_code=409, detail="posting is paused; resume it first")
         return deps.jobs.publish()
+
+    @app.post("/api/jobs/sync")
+    def run_sync(user: auth.User = Depends(owner)):
+        if deps.jobs.sync is None:
+            raise HTTPException(status_code=503, detail="Drive sync is not configured")
+        return deps.jobs.sync()
 
     @app.post("/api/jobs/comments")
     def run_comments(user: auth.User = Depends(owner)):

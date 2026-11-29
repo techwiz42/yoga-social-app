@@ -3,12 +3,14 @@ from pathlib import Path
 import pytest
 
 from social_app import server
-from social_app.scheduling import AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID, COMMENTS_JOB_ID, DRAFTING_JOB_ID, PUBLISHING_JOB_ID
+from social_app.scheduling import (AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID, COMMENTS_JOB_ID, DRAFTING_JOB_ID,
+                                   DRIVE_SYNC_JOB_ID, PUBLISHING_JOB_ID)
 from social_app.server import build_app
 
 REQUIRED = ("OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH", "INSTRUCTOR_PASSWORD_HASH",
             "PUBLIC_BASE_URL", "IMAGE_URL_SECRET", "ANTHROPIC_API_KEY", "CLAUDE_MODEL",
-            "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR", "DATABASE_PATH")
+            "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR", "DATABASE_PATH",
+            "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID")
 
 
 def migrated_database(tmp_path):
@@ -62,7 +64,8 @@ def test_the_scheduled_jobs_are_registered_when_the_app_starts(tmp_path, monkeyp
     app = server.make_app(full_env(tmp_path))
     try:
         ids = {job.id for job in app.state.scheduler.get_jobs()}
-        assert ids == {DRAFTING_JOB_ID, PUBLISHING_JOB_ID, COMMENTS_JOB_ID, AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID}
+        assert ids == {DRAFTING_JOB_ID, PUBLISHING_JOB_ID, COMMENTS_JOB_ID, AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID,
+                       DRIVE_SYNC_JOB_ID}
     finally:
         app.state.scheduler.shutdown(wait=False)
 

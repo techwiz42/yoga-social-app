@@ -11,6 +11,7 @@ PUBLISHING_JOB_ID = "publishing"
 COMMENTS_JOB_ID = "comments"
 AUTO_APPROVE_JOB_ID = "auto_approve"
 BACKUP_JOB_ID = "backup"
+DRIVE_SYNC_JOB_ID = "drive_sync"
 
 
 def add_drafting_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
@@ -38,3 +39,8 @@ def add_auto_approve_job(scheduler: BaseScheduler, run: Callable[[], None]) -> N
 def add_backup_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
     """Back up the database and audit log nightly at 03:30 Pacific."""
     scheduler.add_job(run, CronTrigger(hour=3, minute=30, timezone=PACIFIC), id=BACKUP_JOB_ID, replace_existing=True)
+
+
+def add_drive_sync_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
+    """Look for new photos and changed class sets in Drive every hour."""
+    scheduler.add_job(run, IntervalTrigger(hours=1, timezone=PACIFIC), id=DRIVE_SYNC_JOB_ID, replace_existing=True)

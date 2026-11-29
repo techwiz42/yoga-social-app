@@ -25,6 +25,11 @@ class DriveClient(Protocol):
 
     def download(self, file_id: str) -> bytes: ...
 
+    def export_text(self, file_id: str) -> bytes: ...
+
+
+GOOGLE_DOC_MIME = "application/vnd.google-apps.document"
+
 
 class GoogleDriveClient:
     """Read-only Drive access. With a key file, it uses that service account; without one, it uses the identity the
@@ -61,10 +66,16 @@ class GoogleDriveClient:
                 return files
 
     def download(self, file_id: str) -> bytes:
+        return self._fetch(self._service.files().get_media(fileId=file_id))
+
+    def export_text(self, file_id: str) -> bytes:
+        return self._fetch(self._service.files().export_media(fileId=file_id, mimeType="text/plain"))
+
+    @staticmethod
+    def _fetch(request) -> bytes:
         from googleapiclient.http import MediaIoBaseDownload
 
         buffer = io.BytesIO()
-        request = self._service.files().get_media(fileId=file_id)
         downloader = MediaIoBaseDownload(buffer, request)
         done = False
         while not done:
