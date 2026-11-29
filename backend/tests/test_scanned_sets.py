@@ -126,3 +126,26 @@ def test_a_file_that_is_not_a_pdf_cannot_be_rendered():
 def test_a_togetherai_client_needs_a_key_and_a_model(session_factory):
     with pytest.raises(ValueError):
         TogetherClient(httpx.Client(), "", ["m"], session_factory, daily_token_limit=1)
+
+
+def test_a_reply_without_text_is_a_failed_call_not_a_crash(session_factory):
+    def handler(request):
+        return httpx.Response(200, json={"model": "m", "choices": [{"message": {"reasoning": "thinking"}}],
+                                         "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+
+    with pytest.raises(TogetherError, match="no text"):
+        together_for(session_factory, handler, models=("only",)).complete(
+            prompt="p", prompt_version="v1", system="s", content=[{"type": "text", "text": "x"}],
+            max_tokens=5, refs={})
+
+
+def test_an_unreadable_summary_is_flagged_and_the_pass_continues(session, session_factory):
+    def handler(request):
+        return httpx.Response(200, json=reply_body("I could not tell what this is.", "moonshotai/Kimi-K3"))
+
+    drive = FakeDrive([DriveFile("s1", "one.pdf", "application/pdf"), DriveFile("s2", "two.pdf", "application/pdf")],
+                      {"s1": scanned_pdf(), "s2": scanned_pdf()})
+    together = together_for(session_factory, handler)
+    report = sync(session, drive, make_claude(session_factory, [])[0], PHOTOS, CLASSES, together=together)
+    assert report.class_sets_summarized == 0
+    assert session.query(InboxItem).filter(InboxItem.kind == "unreadable_class_set").count() == 2

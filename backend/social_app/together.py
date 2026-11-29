@@ -79,8 +79,14 @@ class TogetherClient:
             raise TogetherError(f"{model} answered {response.status_code}")
         if response.status_code >= 400:
             raise TogetherError(f"{model} refused the request ({response.status_code})")
-        body = response.json()
-        text = body["choices"][0]["message"]["content"] or ""
+        try:
+            body = response.json()
+            message = body["choices"][0]["message"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise TogetherError(f"{model} answered in an unexpected shape: {exc}") from exc
+        text = message.get("content") or ""
+        if not text.strip():
+            raise TogetherError(f"{model} answered with no text")
         usage = body.get("usage") or {}
         return TogetherReply(text=text, model=model, input_tokens=int(usage.get("prompt_tokens", 0)),
                              output_tokens=int(usage.get("completion_tokens", 0)))

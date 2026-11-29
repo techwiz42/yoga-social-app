@@ -1,6 +1,7 @@
 import hashlib
 from dataclasses import dataclass
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -87,6 +88,9 @@ def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str
             continue
         except TogetherError:
             pending += 1
+            continue
+        except (ValueError, ValidationError) as exc:
+            _flag_unreadable(session, item.file_id, name, reason=f"the summary could not be read: {exc}")
             continue
         upsert_class_set(session, item.file_id, digest, summary)
         summarized += 1

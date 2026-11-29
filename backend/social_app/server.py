@@ -50,8 +50,6 @@ def build_app(env: Mapping[str, str] | None = None):
         _required(e, name)
     if settings.token_key is None:
         raise RuntimeError("TOKEN_ENC_KEY must be set")
-    for name in ("META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION"):
-        _required(e, name)
 
     assert_at_head(e["DATABASE_PATH"])
     engine = make_engine(e["DATABASE_PATH"])
@@ -65,8 +63,10 @@ def build_app(env: Mapping[str, str] | None = None):
     together = TogetherClient(httpx.Client(timeout=60), e["TOGETHERAI_API_KEY"],
                               [e["TOGETHERAI_MODEL"], e["TOGETHERAI_FALLBACK_MODEL"]], factory,
                               daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
-    instagram = InstagramConnector(http, e["META_APP_ID"], e["META_APP_SECRET"],
-                                   f"{e['PUBLIC_BASE_URL'].rstrip('/')}/api/instagram/callback", settings.token_key)
+    instagram = None
+    if e.get("META_APP_ID") and e.get("META_APP_SECRET"):
+        instagram = InstagramConnector(http, e["META_APP_ID"], e["META_APP_SECRET"],
+                                       f"{e['PUBLIC_BASE_URL'].rstrip('/')}/api/instagram/callback", settings.token_key)
     image_url_for = make_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
 
     def run_draft(year: int, month: int):
@@ -108,6 +108,8 @@ def build_app(env: Mapping[str, str] | None = None):
         if row is None:
             raise RuntimeError("the Instagram account is not connected; connect it in the app first")
         token = load_token(session, settings.token_key)
+        if not e.get("META_GRAPH_VERSION"):
+            raise RuntimeError("META_GRAPH_VERSION must be set to publish to Instagram")
         return MetaClient(http, graph_version=e["META_GRAPH_VERSION"], token=token, ig_user_id=str(row.value_json))
 
     deps = AppDeps(
@@ -152,7 +154,8 @@ def make_app(env: Mapping[str, str] | None = None):
     add_publishing_job(scheduler, deps.jobs.publish)
     add_comments_job(scheduler, deps.jobs.comments)
     add_drive_sync_job(scheduler, deps.jobs.sync)
-    add_instagram_refresh_job(scheduler, lambda: _instagram_refresh(app.state.instagram, app.state.deps.session_factory))
+    if app.state.instagram is not None:
+        add_instagram_refresh_job(scheduler, lambda: _instagram_refresh(app.state.instagram, deps.session_factory))
     add_auto_approve_job(scheduler, lambda: _auto_approve(deps.session_factory))
     add_backup_job(scheduler, lambda: _backup(app.state.database_path, app.state.backup_dir))
     scheduler.start()

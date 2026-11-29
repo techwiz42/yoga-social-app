@@ -11,7 +11,7 @@ REQUIRED = ("OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH", "INSTRUCTO
             "PUBLIC_BASE_URL", "IMAGE_URL_SECRET", "ANTHROPIC_API_KEY", "CLAUDE_MODEL",
             "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR", "DATABASE_PATH",
             "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID", "TOGETHERAI_API_KEY", "TOGETHERAI_MODEL",
-            "TOGETHERAI_FALLBACK_MODEL", "META_APP_ID", "META_APP_SECRET", "META_GRAPH_VERSION")
+            "TOGETHERAI_FALLBACK_MODEL")
 
 
 def migrated_database(tmp_path):
@@ -62,7 +62,7 @@ def test_the_app_refuses_to_start_without_the_built_frontend(tmp_path, monkeypat
 def test_the_scheduled_jobs_are_registered_when_the_app_starts(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "GoogleDriveClient", lambda path: None)
     monkeypatch.setattr(server.anthropic, "Anthropic", lambda api_key: None)
-    app = server.make_app(full_env(tmp_path))
+    app = server.make_app(full_env(tmp_path, META_APP_ID="app", META_APP_SECRET="secret"))
     try:
         ids = {job.id for job in app.state.scheduler.get_jobs()}
         assert ids == {DRAFTING_JOB_ID, PUBLISHING_JOB_ID, COMMENTS_JOB_ID, AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID,
