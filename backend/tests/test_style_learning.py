@@ -103,3 +103,18 @@ def test_a_prose_answer_from_the_model_is_kept_as_the_description(session, sessi
     posts = [{"id": "1", "caption": "hello", "media_type": "VIDEO", "media_url": None}]
     learned = learn_style(session, httpx.Client(), claude, together, posts, NOW)
     assert learned["voice"] == "Warm, short sentences that invite people to come along."
+
+
+def test_a_failed_photo_reading_keeps_the_tone_and_does_not_fail_the_review(session, session_factory):
+    from social_app.together import TogetherError
+
+    class Failing:
+        def complete(self, **kwargs):
+            raise TogetherError("every TogetherAI model failed")
+
+    claude, _ = make_claude(session_factory, [text_reply(json.dumps({"voice": "Plain and kind.", "favourite_phrases": []}))])
+    posts = [{"id": "1", "caption": "hello", "media_type": "IMAGE", "media_url": "https://cdn.test/1.jpg"}]
+    http = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, content=jpeg(), headers={"content-type": "image/jpeg"})))
+    learned = learn_style(session, http, claude, Failing(), posts, NOW)
+    assert learned["voice"] == "Plain and kind." and learned["photos_read"] == 0

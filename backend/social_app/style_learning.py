@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from . import prompts
 from .claude import Claude
 from .models import Setting
-from .together import image_part
+from .together import TogetherError, image_part
 
 STYLE_SETTING = "learned_style"
 MAX_IMAGES = 12
@@ -54,9 +54,12 @@ def learn_style(session: Session, http: httpx.Client, claude: Claude, together, 
         version, system = prompts.load("learn_images")
         content = [{"type": "text", "text": f"{len(images)} photo(s), in order."}]
         content += [image_part(data, mime) for data, mime in images]
-        reply = together.complete(prompt="learn_images", prompt_version=version, system=system, content=content,
-                                  max_tokens=800, refs={"images": len(images)})
-        look = {"style": "", "typography": "", "prefers": [], "avoids": [], **_json_object(reply.text, "style")}
+        try:
+            reply = together.complete(prompt="learn_images", prompt_version=version, system=system, content=content,
+                                      max_tokens=4000, refs={"images": len(images)})
+            look = {"style": "", "typography": "", "prefers": [], "avoids": [], **_json_object(reply.text, "style")}
+        except TogetherError:
+            images = []
 
     learned = {"voice": voice.get("voice", ""), "favourite_phrases": voice.get("favourite_phrases", []),
                "look": look.get("style", ""), "typography": look.get("typography", ""),
