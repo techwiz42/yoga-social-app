@@ -1,6 +1,5 @@
 from datetime import timedelta
 from types import SimpleNamespace
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,15 +20,14 @@ IMAGE_SECRET = b"i" * 32
 NOW = utcnow()
 
 
-class FakeOAuth:
-    def __init__(self, emails):
-        self.emails = emails
+OWNER_PASSWORD = "owner-password-123"
+INSTRUCTOR_PASSWORD = "instructor-password-456"
 
-    def authorization_url(self, state):
-        return f"https://accounts.google.com/o/oauth2/v2/auth?state={state}"
 
-    def email_from_code(self, code):
-        return self.emails[code]
+def basic(email, password):
+    import base64
+    return {"Authorization": "Basic " + base64.b64encode(f"{email}:{password}".encode()).decode(),
+            auth.CLIENT_HEADER: "1"}
 
 
 class DriveStub:
@@ -52,10 +50,8 @@ def make_client(session_factory, *, draft_result=None, draft_error=None):
 
     deps = AppDeps(
         session_factory=session_factory,
-        codec=auth.SessionCodec(SECRET_KEY),
-        oauth=FakeOAuth({"good-owner": OWNER, "good-instructor": INSTRUCTOR, "stranger": STRANGER}),
-        owner_email=OWNER,
-        instructor_email=INSTRUCTOR,
+        basic=auth.BasicAuth(OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR,
+                             auth.hash_password(INSTRUCTOR_PASSWORD)),
         drive=DriveStub(),
         image_url_secret=IMAGE_SECRET,
         jobs=Jobs(draft=draft, publish=lambda: {"published": 0}, comments=lambda: {"new": 0}),
@@ -66,23 +62,17 @@ def make_client(session_factory, *, draft_result=None, draft_error=None):
     return client
 
 
-def sign_in(client, code):
-    start = client.get("/auth/google/login", follow_redirects=False)
-    state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
-    return client.get("/auth/google/callback", params={"code": code, "state": state}, follow_redirects=False)
-
-
 @pytest.fixture
 def owner_client(session_factory):
     client = make_client(session_factory)
-    sign_in(client, "good-owner")
+    client.headers.update(basic(OWNER, OWNER_PASSWORD))
     return client
 
 
 @pytest.fixture
 def instructor_client(session_factory):
     client = make_client(session_factory)
-    sign_in(client, "good-instructor")
+    client.headers.update(basic(INSTRUCTOR, INSTRUCTOR_PASSWORD))
     return client
 
 
@@ -105,58 +95,57 @@ def add_media(session, media_id=1, **kwargs):
         session.commit()
 
 
-# ---- sign-in ----------------------------------------------------------------------------------------------------
+# ---- sign-in (HTTP Basic) ----------------------------------------------------------------------------------
 
-def test_an_allowlisted_owner_signs_in_and_gets_a_secure_http_only_cookie(session_factory):
-    client = make_client(session_factory)
-    response = sign_in(client, "good-owner")
-    assert response.status_code == 302
-    cookie = response.headers["set-cookie"].lower()
-    assert "session=" in cookie and "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie
-    assert client.get("/api/me").json()["role"] == "owner"
+def test_the_owner_is_recognised_with_the_correct_password(owner_client):
+    assert owner_client.get("/api/me").json()["role"] == "owner"
 
 
-def test_an_instructor_is_recognised_with_the_instructor_role(instructor_client):
+def test_the_instructor_is_recognised_with_the_correct_password(instructor_client):
     assert instructor_client.get("/api/me").json()["role"] == "instructor"
 
 
-def test_a_google_account_not_on_the_allowlist_is_refused(session_factory):
+def test_a_wrong_password_is_refused_with_a_browser_prompt(session_factory):
     client = make_client(session_factory)
-    response = sign_in(client, "stranger")
-    assert response.status_code == 403
+    client.headers.update(basic(OWNER, "guess-guess-guess"))
+    response = client.get("/api/me")
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"].startswith("Basic")
+
+
+def test_an_account_that_is_not_one_of_the_two_is_refused(session_factory):
+    client = make_client(session_factory)
+    client.headers.update(basic(STRANGER, OWNER_PASSWORD))
     assert client.get("/api/me").status_code == 401
 
 
-def test_a_sign_in_with_a_mismatched_state_is_refused(session_factory):
+def test_the_password_is_not_accepted_for_the_other_account(session_factory):
     client = make_client(session_factory)
-    client.get("/auth/google/login", follow_redirects=False)
-    response = client.get("/auth/google/callback", params={"code": "good-owner", "state": "forged"},
-                          follow_redirects=False)
-    assert response.status_code == 400
+    client.headers.update(basic(INSTRUCTOR, OWNER_PASSWORD))
+    assert client.get("/api/me").status_code == 401
 
 
-def test_every_api_route_requires_a_session(session_factory):
+def test_every_api_route_requires_credentials(session_factory):
     client = make_client(session_factory)
     for path in ["/api/me", "/api/posts?month=2026-12", "/api/inbox", "/api/settings", "/api/media"]:
         assert client.get(path).status_code == 401, path
 
 
-def test_logout_ends_the_session(owner_client):
-    owner_client.post("/auth/logout")
-    owner_client.cookies.clear()
-    assert owner_client.get("/api/me").status_code == 401
+def test_a_state_changing_request_without_the_client_header_is_refused(session_factory, session):
+    client = make_client(session_factory)
+    client.headers.update(basic(OWNER, OWNER_PASSWORD))
+    client.headers.pop(auth.CLIENT_HEADER, None)
+    post = add_post(session)
+    assert client.post(f"/api/posts/{post.id}/approve").status_code == 403
+    assert session.get(Post, post.id).status == "draft"
 
 
-def test_an_idle_session_expires(session_factory):
-    codec = auth.SessionCodec(SECRET_KEY)
-    token = codec.issue(auth.User(OWNER, "owner"), NOW - timedelta(minutes=61))
-    assert codec.read(token, NOW) is None
-
-
-def test_a_tampered_session_cookie_is_refused():
-    codec = auth.SessionCodec(SECRET_KEY)
-    token = codec.issue(auth.User(OWNER, "owner"), NOW)
-    assert codec.read(token[:-2] + "xx", NOW) is None
+def test_the_password_hash_checks_and_is_not_the_password(tmp_path):
+    stored = auth.hash_password("correct horse battery")
+    assert "correct horse" not in stored
+    assert auth.verify_password("correct horse battery", stored)
+    assert not auth.verify_password("correct horse battery!", stored)
+    assert not auth.verify_password("x", "not-a-hash")
 
 
 # ---- roles -----------------------------------------------------------------------------------------------------
@@ -292,7 +281,7 @@ def test_publishing_is_refused_while_paused(owner_client):
 
 def test_a_manual_draft_runs_for_the_requested_month(session_factory):
     client = make_client(session_factory)
-    sign_in(client, "good-owner")
+    client.headers.update(basic(OWNER, OWNER_PASSWORD))
     response = client.post("/api/jobs/draft", json={"year": 2027, "month": 1})
     assert response.json()["batch"] == "2027-01"
     assert client.calls == [(2027, 1)]
@@ -300,7 +289,7 @@ def test_a_manual_draft_runs_for_the_requested_month(session_factory):
 
 def test_a_refused_draft_is_reported_not_hidden(session_factory):
     client = make_client(session_factory, draft_error=DraftRejected("post 1: scheduled outside 2026-12"))
-    sign_in(client, "good-owner")
+    client.headers.update(basic(OWNER, OWNER_PASSWORD))
     response = client.post("/api/jobs/draft", json={"year": 2026, "month": 12})
     assert response.status_code == 409 and "outside" in response.json()["detail"]
 
@@ -360,15 +349,20 @@ def test_the_built_frontend_is_served_and_the_api_is_not_shadowed(session_factor
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<!doctype html><title>app</title>")
     (dist / "assets" / "app.js").write_text("console.log(1)")
-    deps = AppDeps(session_factory=session_factory, codec=auth.SessionCodec(SECRET_KEY), oauth=None,
-                   owner_email=OWNER, instructor_email=INSTRUCTOR, drive=DriveStub(),
+    deps = AppDeps(session_factory=session_factory,
+                   basic=auth.BasicAuth(OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR,
+                                        auth.hash_password(INSTRUCTOR_PASSWORD)),
+                   drive=DriveStub(),
                    image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
                    clock=lambda: NOW, frontend_dir=dist)
     served = TestClient(create_app(deps), base_url="https://testserver")
+    assert served.get("/").status_code == 401
+    served.headers.update(basic(OWNER, OWNER_PASSWORD))
     assert "<title>app</title>" in served.get("/").text
     assert "<title>app</title>" in served.get("/review/some-page").text
     assert served.get("/assets/app.js").text == "console.log(1)"
-    assert served.get("/api/me").status_code == 401
+    anonymous = TestClient(create_app(deps), base_url="https://testserver")
+    assert anonymous.get("/api/me").status_code == 401
     assert served.get("/api/unknown").status_code == 404
     media = served.get("/media/1/9x16")
     assert media.status_code != 200 and "<title>app</title>" not in media.text

@@ -4,8 +4,6 @@ from pathlib import Path
 
 import anthropic
 import httpx
-from google.auth.transport import requests as google_requests
-from google.oauth2 import id_token as google_id_token
 from sqlalchemy.orm import Session
 
 from . import auth
@@ -25,15 +23,6 @@ from .signed_urls import make_image_url_for
 from .token_check import load_token
 
 
-class GoogleIdTokenVerifier:
-    def __init__(self, client_id: str):
-        self._client_id = client_id
-        self._request = google_requests.Request()
-
-    def verify(self, id_token: str) -> dict:
-        return google_id_token.verify_oauth2_token(id_token, self._request, self._client_id)
-
-
 def _required(env: Mapping[str, str], name: str) -> str:
     value = env.get(name, "").strip()
     if not value:
@@ -51,10 +40,9 @@ def build_app(env: Mapping[str, str] | None = None):
     the app from starting; nothing falls back to a default that could publish or sign someone in by mistake."""
     e = os.environ if env is None else env
     settings = Settings.from_env(e)
-    for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
-                 "SESSION_SECRET", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET", "DRIVE_SERVICE_ACCOUNT_FILE",
-                 "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "REDIRECT_URI", "FRONTEND_DIST",
-                 "BACKUP_DIR"):
+    for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH",
+                 "INSTRUCTOR_PASSWORD_HASH", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET", "DRIVE_SERVICE_ACCOUNT_FILE",
+                 "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR"):
         _required(e, name)
     if settings.token_key is None:
         raise RuntimeError("TOKEN_ENC_KEY must be set")
@@ -64,8 +52,7 @@ def build_app(env: Mapping[str, str] | None = None):
     factory = make_session_factory(engine)
 
     http = httpx.Client(timeout=30)
-    oauth = auth.GoogleOAuth(e["GOOGLE_CLIENT_ID"], e["GOOGLE_CLIENT_SECRET"], e["REDIRECT_URI"], http,
-                             GoogleIdTokenVerifier(e["GOOGLE_CLIENT_ID"]))
+    basic = auth.BasicAuth(e["OWNER_EMAIL"], e["OWNER_PASSWORD_HASH"], e["INSTRUCTOR_EMAIL"], e["INSTRUCTOR_PASSWORD_HASH"])
     drive = GoogleDriveClient(e["DRIVE_SERVICE_ACCOUNT_FILE"])
     claude = Claude(AnthropicMessages(anthropic.Anthropic(api_key=e["ANTHROPIC_API_KEY"])), factory,
                     model=e["CLAUDE_MODEL"], daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
@@ -101,10 +88,7 @@ def build_app(env: Mapping[str, str] | None = None):
 
     deps = AppDeps(
         session_factory=factory,
-        codec=auth.SessionCodec(e["SESSION_SECRET"]),
-        oauth=oauth,
-        owner_email=e["OWNER_EMAIL"],
-        instructor_email=e["INSTRUCTOR_EMAIL"],
+        basic=basic,
         drive=drive,
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
         jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments),

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type Me } from "./api";
 import { Health } from "./pages/Health";
 import { Inbox } from "./pages/Inbox";
-import { Login } from "./pages/Login";
 import { Review } from "./pages/Review";
 import { Settings } from "./pages/Settings";
 
@@ -26,17 +25,19 @@ export function App() {
   }, []);
 
   if (me === undefined) return <main className="shell"><p>Loading…</p></main>;
-  if (me === null) return <Login />;
+  if (me === null) {
+    return (
+      <main className="shell login">
+        <h1>Studio posts</h1>
+        <p>Sign-in was not accepted. Reload the page and enter your email and password.</p>
+      </main>
+    );
+  }
 
   async function togglePause() {
     const next = !paused;
     await api.saveSettings({ posting_paused: next });
     setPaused(next);
-  }
-
-  async function signOut() {
-    await api.signOut();
-    window.location.href = "/";
   }
 
   const tabs: [Tab, string][] = [
@@ -58,7 +59,6 @@ export function App() {
         </nav>
         <div className="who">
           <span>{me.email}</span>
-          <button onClick={signOut}>Sign out</button>
         </div>
       </header>
       <div className={paused ? "pause-banner paused" : "pause-banner"}>

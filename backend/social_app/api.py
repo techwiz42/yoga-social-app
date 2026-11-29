@@ -8,8 +8,8 @@ from typing import Any
 
 from datetime import timedelta
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -34,10 +34,7 @@ class Jobs:
 @dataclass
 class AppDeps:
     session_factory: sessionmaker
-    codec: auth.SessionCodec
-    oauth: auth.GoogleOAuth | None
-    owner_email: str
-    instructor_email: str
+    basic: auth.BasicAuth
     drive: Any
     image_url_secret: bytes | None
     jobs: Jobs
@@ -97,45 +94,24 @@ def create_app(deps: AppDeps) -> FastAPI:
         with deps.session_factory() as session:
             yield session
 
-    def user_from(session_token: str | None):
-        return auth.current_user_from(deps.codec, session_token, deps.clock())
+    def get_user(authorization: str | None = Header(default=None)) -> auth.User:
+        user = deps.basic.authenticate(authorization)
+        if user is None:
+            raise HTTPException(status_code=401, detail="sign in required",
+                                headers={"WWW-Authenticate": f'Basic realm="{auth.REALM}"'})
+        return user
 
-    def get_user(session_token: str | None = Cookie(default=None, alias=auth.SESSION_COOKIE)):
-        return user_from(session_token)
+    def owner(user: auth.User = Depends(get_user)) -> auth.User:
+        return auth.require_owner(user)
 
-    def owner(session_token: str | None = Cookie(default=None, alias=auth.SESSION_COOKIE)):
-        return auth.require_owner(user_from(session_token))
-
-    @app.get("/auth/google/login")
-    def login():
-        if deps.oauth is None:
-            raise HTTPException(status_code=503, detail="sign-in is not configured")
-        state = auth.new_state()
-        redirect = RedirectResponse(deps.oauth.authorization_url(state), status_code=302)
-        redirect.set_cookie(auth.STATE_COOKIE, state, httponly=True, secure=True, samesite="lax", max_age=600)
-        return redirect
-
-    @app.get("/auth/google/callback")
-    def callback(code: str, state: str, oauth_state: str | None = Cookie(default=None, alias=auth.STATE_COOKIE)):
-        if deps.oauth is None:
-            raise HTTPException(status_code=503, detail="sign-in is not configured")
-        if not oauth_state or oauth_state != state:
-            raise HTTPException(status_code=400, detail="sign-in state did not match; try again")
-        email = deps.oauth.email_from_code(code)
-        roles = auth.allowed_roles(deps.owner_email, deps.instructor_email)
-        if email not in roles:
-            raise HTTPException(status_code=403, detail="this Google account is not allowed to use the app")
-        user = auth.User(email=email, role=roles[email])
-        redirect = RedirectResponse("/", status_code=302)
-        auth.set_session(redirect, deps.codec, user, deps.clock())
-        redirect.delete_cookie(auth.STATE_COOKIE, path="/")
-        return redirect
-
-    @app.post("/auth/logout")
-    def logout():
-        response = PlainTextResponse("signed out")
-        auth.clear_session(response)
-        return response
+    @app.middleware("http")
+    async def require_client_header(request: Request, call_next):
+        # Browsers send cached Basic credentials even on cross-site form posts. A custom header cannot be set by a
+        # form, and a cross-site fetch with it needs a CORS preflight that this app does not allow.
+        if request.url.path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
+            if request.headers.get(auth.CLIENT_HEADER) != "1":
+                return Response(status_code=403, content="missing client header")
+        return await call_next(request)
 
     @app.get("/api/me")
     def me(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
@@ -306,8 +282,8 @@ def create_app(deps: AppDeps) -> FastAPI:
             app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
-        def spa(path: str):
-            if path.startswith(("api/", "auth/", "media/")):
+        def spa(path: str, user: auth.User = Depends(get_user)):
+            if path.startswith(("api/", "media/")):
                 raise HTTPException(status_code=404)
             return FileResponse(deps.frontend_dir / "index.html", headers={"Cache-Control": "no-store"})
 

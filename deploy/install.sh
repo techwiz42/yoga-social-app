@@ -48,7 +48,7 @@ set -a
 # shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
-for name in DATABASE_PATH BACKUP_DIR SESSION_SECRET TOKEN_ENC_KEY IMAGE_URL_SECRET; do
+for name in DATABASE_PATH BACKUP_DIR OWNER_PASSWORD_HASH INSTRUCTOR_PASSWORD_HASH TOKEN_ENC_KEY IMAGE_URL_SECRET; do
   if [[ -z "${!name:-}" ]]; then
     echo "$name is empty in $ENV_FILE" >&2
     exit 3

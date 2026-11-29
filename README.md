@@ -43,12 +43,16 @@ The app shares a VM with other apps. Its install script touches only its own use
 3. **Create the secrets file.** Run `sudo deploy/install.sh /root/social-app-src` once. It creates
    `/etc/social-app/env` from `deploy/env.example` and stops. Fill in the values (see the table below), then
    run the script again.
-4. **Place the Drive service-account key** at the path in `DRIVE_SERVICE_ACCOUNT_FILE`
+4. **Set the sign-in passwords.** On the VM, run this for each account, typing the password when asked (at least 12 characters). Paste the printed `scrypt$...` line into `OWNER_PASSWORD_HASH` or `INSTRUCTOR_PASSWORD_HASH` in the env file:
+   ```
+   cd /opt/social-app/backend && /opt/social-app/.venv/bin/python -m social_app.set_password
+   ```
+5. **Place the Drive service-account key** at the path in `DRIVE_SERVICE_ACCOUNT_FILE`
    (`/etc/social-app/drive-service-account.json`, mode 600, owned by root).
-5. **Run the install script again.** It builds the frontend, creates the database, installs and starts the
+6. **Run the install script again.** It builds the frontend, creates the database, installs and starts the
    systemd unit, and checks that the app answers.
-6. **Add the Caddy block** from the end of the script's output, using the chosen subdomain, then reload Caddy.
-7. **Check it**: open `https://<subdomain>/`. You should see the sign-in page. Sign in with the owner account.
+7. **Add the Caddy block** from the end of the script's output, using the chosen subdomain, then reload Caddy.
+8. **Check it**: open `https://<subdomain>/`. The browser asks for a username and password. Enter the owner email and password. Sign-in lasts until the browser window closes.
 
 Updating later: run `git pull` in the source checkout, then `sudo deploy/install.sh <checkout>`. The script
 keeps the existing secrets file and database.
@@ -62,9 +66,8 @@ Every value lives in `/etc/social-app/env` (mode 600). Nothing secret is committ
 
 | Name | What it is | Where to get it |
 |---|---|---|
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign-in client | Google Cloud Console, OAuth client (web). Redirect URI: `https://<subdomain>/auth/google/callback` |
-| `OWNER_EMAIL`, `INSTRUCTOR_EMAIL` | The only two accounts that may sign in | The studio owner and the instructor, as their Google account emails |
-| `SESSION_SECRET` | Signs session cookies | `openssl rand -hex 32` |
+| `OWNER_EMAIL`, `INSTRUCTOR_EMAIL` | The only two accounts that may sign in | The studio owner and the instructor |
+| `OWNER_PASSWORD_HASH`, `INSTRUCTOR_PASSWORD_HASH` | Passwords for sign-in (Basic auth) | `python -m social_app.set_password`, password typed on the server |
 | `IMAGE_URL_SECRET` | Signs the photo links Instagram fetches | `openssl rand -hex 32` |
 | `TOKEN_ENC_KEY` | Encrypts the stored Meta token | `openssl rand -base64 32` |
 | `DRIVE_SERVICE_ACCOUNT_FILE` | Read-only Drive access | Google Cloud service account (see below) |
@@ -72,11 +75,6 @@ Every value lives in `/etc/social-app/env` (mode 600). Nothing secret is committ
 | `META_*`, `LIVE_PUBLISHING` | Instagram and Facebook | Meta app (see below). Leave off until tested |
 
 ## What must be done by hand (not automated)
-
-**Google sign-in**
-1. In Google Cloud Console, create an OAuth client of type "Web application".
-2. Add the redirect URI `https://<subdomain>/auth/google/callback`.
-3. Put the client ID and secret in the env file.
 
 **Google Drive service account**
 1. Create a service account in the same Google Cloud project.

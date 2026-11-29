@@ -63,7 +63,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const response = await fetch(path, {
     method,
     credentials: "same-origin",
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    headers: {
+      "X-Studio-Client": "1",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
@@ -99,5 +102,4 @@ export const api = {
   runDraft: () => request<{ batch: string; created: number; flagged: number; already_drafted: boolean }>("POST", "/api/jobs/draft", {}),
   runPublish: () => request<unknown>("POST", "/api/jobs/publish"),
   runComments: () => request<unknown>("POST", "/api/jobs/comments"),
-  signOut: () => fetch("/auth/logout", { method: "POST", credentials: "same-origin" }),
 };
