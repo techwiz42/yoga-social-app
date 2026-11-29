@@ -11,7 +11,7 @@ from .models import ClassSet
 
 MAX_SEARCH_RESULTS = 50
 MAX_INTENTION_CHARS = 500
-MAX_DOCUMENT_CHARS = 12000
+MAX_DOCUMENT_CHARS = 40000
 
 
 class SetSummary(BaseModel):

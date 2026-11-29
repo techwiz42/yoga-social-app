@@ -56,10 +56,10 @@ def test_a_new_class_set_is_summarized_and_an_unchanged_one_is_skipped(session, 
 
 
 def test_a_changed_class_set_is_summarized_again(session, session_factory):
-    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("c1", "Flow.txt", "text/plain")]}, {"c1": b"one"})
+    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("c1", "Flow.txt", "text/plain")]}, {"c1": b"Tree pose, then warrior two, then a long savasana."})
     claude, _ = make_claude(session_factory, [summary_reply("Flow"), summary_reply("Flow, revised")])
     sync(session, drive, claude, PHOTOS, CLASSES)
-    drive.contents["c1"] = b"two"
+    drive.contents["c1"] = b"Tree pose, then half moon, then a long savasana."
     report = sync(session, drive, claude, PHOTOS, CLASSES)
     assert report.class_sets_summarized == 1
     assert session.scalars(select(ClassSet)).one().title == "Flow, revised"
@@ -67,7 +67,7 @@ def test_a_changed_class_set_is_summarized_again(session, session_factory):
 
 def test_when_the_budget_runs_out_the_rest_wait_for_the_next_pass(session, session_factory):
     drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("c1", "a.txt", "text/plain"), DriveFile("c2", "b.txt", "text/plain")]},
-                      {"c1": b"a", "c2": b"b"})
+                      {"c1": b"Tree pose, then warrior two, then a long savasana.", "c2": b"Low lunge, then a gentle twist and a rest."})
     claude, _ = make_claude(session_factory, [summary_reply("A"), BudgetExhausted("used up")])
     report = sync(session, drive, claude, PHOTOS, CLASSES)
     assert (report.class_sets_summarized, report.class_sets_pending) == (1, 1)
@@ -92,3 +92,15 @@ def test_photos_are_still_discovered_and_scored(session, session_factory):
     report = sync(session, drive, claude, PHOTOS, CLASSES)
     assert (report.photos_added, report.photos_scored) == (1, 1)
     assert session.query(Media).one().score == 6
+
+
+def test_a_scanned_set_with_no_text_goes_to_the_inbox_and_is_not_summarized(session, session_factory):
+    from social_app.models import InboxItem
+
+    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("s1", "scan.pdf", "application/pdf")]},
+                      {"s1": b"%PDF-1.4 not really text"})
+    claude, api = make_claude(session_factory, [])
+    sync(session, drive, claude, PHOTOS, CLASSES)
+    sync(session, drive, claude, PHOTOS, CLASSES)
+    assert api.calls == []
+    assert session.query(InboxItem).filter(InboxItem.kind == "unreadable_class_set").count() == 1
