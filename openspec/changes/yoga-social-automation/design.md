@@ -31,7 +31,22 @@ Every caption, reply, and media decision runs through `content_safety.check(...)
 One client module wraps the Anthropic SDK with timeouts, retries with backoff, a daily token budget stored in the database, and per-call audit records (model, prompt version, input references). Model ID comes from configuration. Prompts live in `prompts/` as versioned files. *Why:* one place for cost control and audit.
 
 ### Meta client behind an interface
-A `SocialClient` protocol with `FakeClient` (tests, dry-run) and `MetaClient` (live). Live publishing uses the Instagram content-publishing flow (create media container, then publish) and the Facebook Page post endpoint. Exact endpoints and required permissions are to be confirmed against Meta's current documentation during implementation task 4.1, not assumed here. *Why:* tests and dry-runs never touch the network.
+A `PublishClient` protocol for publishing and a `CommentsClient` protocol for comments. The fake clients serve tests. `MetaClient` is the live implementation of both. Dry-run never calls a client. *Why:* tests and dry-runs never touch the network.
+
+### Meta endpoints (checked against Meta's developer docs, 2026-11-28)
+Found by search of developers.facebook.com, not by reading every page. The first live run against a test account has to confirm them.
+- **Instagram publish:** `POST /{ig-user-id}/media` with `image_url` and `caption` creates a container. Poll `GET /{container-id}?fields=status_code` until `FINISHED`. Then `POST /{ig-user-id}/media_publish` with `creation_id`. Permissions: `instagram_basic`, `instagram_content_publish`.
+- **Facebook publish:** `POST /{page-id}/photos` with `url`, `caption`, and `published=true`. Permissions: `pages_manage_posts`, plus `pages_read_engagement` and `pages_show_list`. The docs name `pages_read_engagement` in one place and `pages_manage_read_engagement` in another; check the App Dashboard.
+- **Instagram comments:** `GET /{ig-media-id}/comments?fields=id,text,username` lists top-level comments (paged). `POST /{ig-comment-id}/replies` with `message` replies, and only to top-level comments. Permission: `instagram_manage_comments`.
+- **Facebook comments:** `GET /{post-id}/comments?fields=id,message,from{name}` lists comments (paged). `POST /{comment-id}/comments` with `message` replies. Permissions: `pages_manage_engagement` and `pages_read_user_content`. Page post comment ids use the `{post-id}_{comment-id}` form.
+- **Image rules for Instagram:** the image must be a public URL that Meta fetches; JPEG only; aspect ratio between 4:5 and 1.91:1. The 9:16 format is for Stories, so feed posts use 4:5 or 1:1 only. Containers expire after 24 hours unpublished.
+- **Rate limit:** the docs give 50 and 100 posts per 24 hours in different places. The app's limit of one post per platform per hour is well under both.
+- **Permissions for app review, together:** `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `pages_read_user_content`. Each needs review before the live app works on accounts other than its own admins.
+
+### Public image serving
+Instagram fetches each image from a public URL, and Drive links do not work. The app signs links with an HMAC over the photo, the format, and an expiry 60 minutes out. `/media/{id}/{format}` returns a 4:5 or 1:1 JPEG crop only for a valid, unexpired signature, and only while the photo is released or people-free. The release rule is checked again at request time. The subdomain serves the sign-in page, the review app, and the API. Everything except `/media/` requires a signed-in session; `/media/` is open only to requests with a valid signature.
+
+Live publishing stays off unless `LIVE_PUBLISHING` is set. The live client refuses to run without `META_GRAPH_VERSION`, so no version is assumed.
 
 ### Drive access
 A service account with read access to two folders only: the photo folder and the class-sets folder. Discovery runs on each scheduled run by listing folder contents and comparing content hashes. No other scopes are requested. *Why:* least privilege as required.

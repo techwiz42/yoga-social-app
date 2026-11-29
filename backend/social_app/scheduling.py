@@ -10,6 +10,7 @@ DRAFTING_JOB_ID = "drafting"
 PUBLISHING_JOB_ID = "publishing"
 COMMENTS_JOB_ID = "comments"
 AUTO_APPROVE_JOB_ID = "auto_approve"
+BACKUP_JOB_ID = "backup"
 
 
 def add_drafting_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
@@ -32,3 +33,8 @@ def add_auto_approve_job(scheduler: BaseScheduler, run: Callable[[], None]) -> N
     """Approve unreviewed drafts past the delay, once a day at 06:00 Pacific."""
     scheduler.add_job(run, CronTrigger(hour=6, minute=0, timezone=PACIFIC), id=AUTO_APPROVE_JOB_ID,
                       replace_existing=True)
+
+
+def add_backup_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
+    """Back up the database and audit log nightly at 03:30 Pacific."""
+    scheduler.add_job(run, CronTrigger(hour=3, minute=30, timezone=PACIFIC), id=BACKUP_JOB_ID, replace_existing=True)

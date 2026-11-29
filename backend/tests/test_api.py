@@ -351,3 +351,24 @@ def test_the_auto_approve_delay_is_configurable(session):
     post.updated_at = NOW - timedelta(days=3)
     session.commit()
     assert auto_approve(session, NOW) == 1
+
+
+def test_the_built_frontend_is_served_and_the_api_is_not_shadowed(session_factory, tmp_path):
+    from social_app.api import create_app
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>app</title>")
+    (dist / "assets" / "app.js").write_text("console.log(1)")
+    deps = AppDeps(session_factory=session_factory, codec=auth.SessionCodec(SECRET_KEY), oauth=None,
+                   owner_email=OWNER, instructor_email=INSTRUCTOR, drive=DriveStub(),
+                   image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
+                   clock=lambda: NOW, frontend_dir=dist)
+    served = TestClient(create_app(deps), base_url="https://testserver")
+    assert "<title>app</title>" in served.get("/").text
+    assert "<title>app</title>" in served.get("/review/some-page").text
+    assert served.get("/assets/app.js").text == "console.log(1)"
+    assert served.get("/api/me").status_code == 401
+    assert served.get("/api/unknown").status_code == 404
+    media = served.get("/media/1/9x16")
+    assert media.status_code != 200 and "<title>app</title>" not in media.text

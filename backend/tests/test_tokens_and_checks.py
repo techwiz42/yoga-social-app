@@ -140,3 +140,26 @@ def test_the_token_is_never_written_to_the_log_file_or_inbox(session):
     run_check(session, http)
     text = json.dumps([row.detail for row in session.scalars(select(InboxItem)).all()])
     assert "EAAB-old" not in text
+
+
+def test_the_token_command_stores_only_the_encrypted_form(tmp_path, monkeypatch, capsys):
+    import io
+    import sys
+
+    from social_app import set_meta_token
+    from social_app.db import create_schema, make_engine, make_session_factory
+
+    key = base64.b64encode(KEY).decode()
+    db = tmp_path / "app.db"
+    monkeypatch.setenv("DATABASE_PATH", str(db))
+    monkeypatch.setenv("TOKEN_ENC_KEY", key)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("EAAB-plain-token\n"))
+    set_meta_token.main()
+    assert "stored (encrypted)" in capsys.readouterr().out
+    import sqlite3
+    raw = sqlite3.connect(db).execute("select value_json from settings where key='meta_token'").fetchone()[0]
+    assert "EAAB-plain-token" not in raw
+    engine = make_engine(db)
+    with make_session_factory(engine)() as session:
+        assert load_token(session, KEY) == "EAAB-plain-token"
+    engine.dispose()

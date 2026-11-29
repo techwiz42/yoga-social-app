@@ -1,5 +1,6 @@
 import csv
 import io
+from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -8,7 +9,8 @@ from typing import Any
 from datetime import timedelta
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -40,6 +42,7 @@ class AppDeps:
     image_url_secret: bytes | None
     jobs: Jobs
     clock: Callable[[], datetime] = utcnow
+    frontend_dir: Path | None = None
 
 
 class PostEdit(BaseModel):
@@ -294,6 +297,19 @@ def create_app(deps: AppDeps) -> FastAPI:
                              repr(row.detail_json)])
         return Response(buffer.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": "attachment; filename=audit-log.csv"})
+
+    if deps.frontend_dir is not None:
+        if not (deps.frontend_dir / "index.html").is_file():
+            raise RuntimeError(f"the built frontend is missing at {deps.frontend_dir}; run npm run build")
+        assets = deps.frontend_dir / "assets"
+        if assets.is_dir():
+            app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str):
+            if path.startswith(("api/", "auth/", "media/")):
+                raise HTTPException(status_code=404)
+            return FileResponse(deps.frontend_dir / "index.html", headers={"Cache-Control": "no-store"})
 
     return app
 

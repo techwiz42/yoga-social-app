@@ -42,8 +42,8 @@
 - [ ] 6.7 Verify Google sign-in end to end with a real Google OAuth client and the two allowlisted accounts. Not done: no Google client is configured yet.
 
 ## 7. Deployment and documentation
-- [ ] 7.1 Write `deploy/`: systemd unit, example Caddy block, install script, `.env.example` with names only
-- [ ] 7.2 Write the README: local setup, Meta app creation, Google service account setup, where each secret goes, and what the owner must do by hand (Meta app review, Drive folder sharing)
-- [ ] 7.3 Implement nightly backups with 14-day retention, with a test for the retention rule
-- [ ] 7.4 Check the memory footprint on a VM the same size as the target before go-live
+- [x] 7.1 Write `deploy/`: systemd unit, example Caddy block, install script, `.env.example` with names only
+- [x] 7.2 Write the README: local setup, Meta app creation, Google service account setup, where each secret goes, and what the owner must do by hand (Meta app review, Drive folder sharing)
+- [x] 7.3 Implement nightly backups with 14-day retention, with a test for the retention rule
+- [ ] 7.4 Check the memory footprint on a VM the same size as the target before go-live (a stand-in server measured about 72 MB RSS; the real VM check is still open)
 - [ ] 7.5 Owner sign-off before any live publish: flip the live flag only after dry-run output has been reviewed

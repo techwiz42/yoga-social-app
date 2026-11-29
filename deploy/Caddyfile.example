@@ -1,0 +1,12 @@
+# Add this block to the existing Caddy configuration on the VM. Replace the host with the chosen subdomain.
+# The install script does not edit Caddy, because Caddy also serves the other apps on this machine.
+social.example.com {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+	}
+	reverse_proxy 127.0.0.1:8100
+}

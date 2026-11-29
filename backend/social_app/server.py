@@ -1,5 +1,6 @@
 import os
 from collections.abc import Mapping
+from pathlib import Path
 
 import anthropic
 import httpx
@@ -51,7 +52,8 @@ def build_app(env: Mapping[str, str] | None = None):
     settings = Settings.from_env(e)
     for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
                  "SESSION_SECRET", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET", "DRIVE_SERVICE_ACCOUNT_FILE",
-                 "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "REDIRECT_URI"):
+                 "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "REDIRECT_URI", "FRONTEND_DIST",
+                 "BACKUP_DIR"):
         _required(e, name)
     if settings.token_key is None:
         raise RuntimeError("TOKEN_ENC_KEY must be set")
@@ -106,9 +108,12 @@ def build_app(env: Mapping[str, str] | None = None):
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
         jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments),
         clock=utcnow,
+        frontend_dir=Path(e["FRONTEND_DIST"]),
     )
     app = create_app(deps)
     app.state.deps = deps
+    app.state.database_path = Path(e["DATABASE_PATH"])
+    app.state.backup_dir = Path(e["BACKUP_DIR"])
     return app
 
 
@@ -124,7 +129,8 @@ def make_app(env: Mapping[str, str] | None = None):
     job more than once."""
     from apscheduler.schedulers.background import BackgroundScheduler
 
-    from .scheduling import PACIFIC, add_auto_approve_job, add_comments_job, add_drafting_job, add_publishing_job
+    from .scheduling import (PACIFIC, add_auto_approve_job, add_backup_job, add_comments_job, add_drafting_job,
+                             add_publishing_job)
 
     app = build_app(env)
     deps = app.state.deps
@@ -133,9 +139,16 @@ def make_app(env: Mapping[str, str] | None = None):
     add_publishing_job(scheduler, deps.jobs.publish)
     add_comments_job(scheduler, deps.jobs.comments)
     add_auto_approve_job(scheduler, lambda: _auto_approve(deps.session_factory))
+    add_backup_job(scheduler, lambda: _backup(app.state.database_path, app.state.backup_dir))
     scheduler.start()
     app.state.scheduler = scheduler
     return app
+
+
+def _backup(database_path: Path, backup_dir: Path) -> None:
+    from .backup import run_backup
+
+    run_backup(database_path, backup_dir, utcnow())
 
 
 def _auto_approve(session_factory) -> None:
