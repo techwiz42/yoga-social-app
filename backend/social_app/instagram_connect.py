@@ -18,6 +18,8 @@ STATE_SETTING = "ig_oauth_state"
 USER_SETTING = "ig_user_id"
 EXPIRES_SETTING = "ig_token_expires_at"
 REFRESHED_SETTING = "ig_token_refreshed_at"
+USERNAME_SETTING = "ig_username"
+INSTAGRAM_GRAPH = "https://graph.instagram.com"
 
 
 def _set(session: Session, key: str, value) -> None:
@@ -76,7 +78,10 @@ class InstagramConnector:
             "access_token": short["access_token"]}))
         user_id = str(short.get("user_id") or long.get("user_id"))
         store_token(session, self._key, long["access_token"])
+        profile = _body(self._http.get(f"{INSTAGRAM_GRAPH}/me", params={"fields": "user_id,username"},
+                                       headers={"Authorization": f"Bearer {long['access_token']}"}))
         _set(session, USER_SETTING, user_id)
+        _set(session, USERNAME_SETTING, profile.get("username", ""))
         _set(session, EXPIRES_SETTING, (now + timedelta(seconds=int(long.get("expires_in", 0)))).isoformat())
         _set(session, REFRESHED_SETTING, now.isoformat())
         session.commit()

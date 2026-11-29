@@ -90,6 +90,8 @@ def test_finishing_stores_the_long_lived_token_encrypted_and_the_account_id(sess
     def handler(request):
         if request.url.host == "api.instagram.com":
             return httpx.Response(200, json={"access_token": "SHORT-TOKEN", "user_id": 17841})
+        if request.url.path == "/me":
+            return httpx.Response(200, json={"user_id": "17841", "username": "YogaYoga.yo"})
         assert request.url.params["grant_type"] == "ig_exchange_token"
         return httpx.Response(200, json={"access_token": "LONG-TOKEN-VALUE", "expires_in": 5184000})
 
@@ -100,6 +102,7 @@ def test_finishing_stores_the_long_lived_token_encrypted_and_the_account_id(sess
     assert load_token(session, KEY) == "LONG-TOKEN-VALUE"
     assert "LONG-TOKEN-VALUE" not in session.get(Setting, TOKEN_SETTING).value_json
     assert session.get(Setting, USER_SETTING).value_json == "17841"
+    assert session.get(Setting, "ig_username").value_json == "YogaYoga.yo"
     assert session.get(Setting, "ig_oauth_state") is None
 
 

@@ -32,6 +32,7 @@ class Jobs:
     publish: Callable[[], Any]
     comments: Callable[[], Any]
     sync: Callable[[], Any] | None = None
+    learn: Callable[[], Any] | None = None
 
 
 @dataclass
@@ -330,7 +331,9 @@ def create_app(deps: AppDeps) -> FastAPI:
     def instagram_status(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         connected = session.get(Setting, "ig_user_id")
         expires = session.get(Setting, "ig_token_expires_at")
+        username = session.get(Setting, "ig_username")
         return {"connected": connected is not None,
+                "username": username.value_json if username is not None else None,
                 "token_expires_at": expires.value_json if expires is not None else None,
                 "configured": deps.instagram is not None}
 
@@ -435,6 +438,12 @@ def create_app(deps: AppDeps) -> FastAPI:
         if deps.jobs.sync is None:
             raise HTTPException(status_code=503, detail="Drive sync is not configured")
         return deps.jobs.sync()
+
+    @app.post("/api/jobs/learn-style")
+    def run_learn(user: auth.User = Depends(owner)):
+        if deps.jobs.learn is None:
+            raise HTTPException(status_code=503, detail="learning from posts is not configured")
+        return deps.jobs.learn()
 
     @app.post("/api/jobs/comments")
     def run_comments(user: auth.User = Depends(owner)):

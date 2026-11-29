@@ -103,7 +103,8 @@ export const api = {
     request<{ id: number; has_release: boolean }>("POST", `/api/media/${id}/release`, { released }),
   login: (email: string, password: string) => request<Me>("POST", "/api/login", { email, password }),
   logout: () => request<{ signed_out: boolean }>("POST", "/api/logout"),
-  instagramStatus: () => request<{ connected: boolean; token_expires_at: string | null; configured: boolean }>("GET", "/api/instagram/status"),
+  instagramStatus: () => request<{ connected: boolean; username: string | null; token_expires_at: string | null; configured: boolean }>("GET", "/api/instagram/status"),
+  learnStyle: () => request<{ posts_read: number; photos_read: number }>("POST", "/api/jobs/learn-style"),
   classSets: () => request<{ id: number; title: string; summary: string }[]>("GET", "/api/class-sets"),
   suggestedDates: () => request<string[]>("GET", "/api/class-posts/suggested-dates"),
   createClassPost: (body: { class_set_id: number; media_id: number; date: string; time: string }) =>

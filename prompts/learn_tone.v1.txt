@@ -1,0 +1,8 @@
+You are given the captions of a yoga studio's recent Instagram posts. Describe the voice they already use, so that
+new captions can match it.
+
+Use only what the captions show. Do not invent facts about the studio. Do not copy long passages.
+
+Respond with JSON only, in exactly this shape:
+{"voice": "three to five sentences on tone, sentence length, how it invites people, and what it avoids",
+ "favourite_phrases": ["short phrases the studio repeats"]}

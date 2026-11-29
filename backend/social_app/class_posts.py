@@ -10,6 +10,7 @@ from .claude import Claude
 from .content_safety import flag_reason, release_problem, times_in
 from .models import ClassSet, Media, Post
 from .posts import PostStatus
+from .style_learning import style_notes
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
 REGULAR_DAYS = (2, 5)  # Wednesday and Saturday; the schedule is a default, not a rule (she substitutes)
@@ -63,7 +64,7 @@ def compose(session: Session, claude: Claude, class_set_id: int, media_id: int, 
     payload = {
         "class": {"title": class_set.title, "summary": class_set.summary, "themes": class_set.themes,
                   "poses": class_set.poses, "intentions": class_set.intentions},
-        "date": date_text, "time": time_text, "photo_notes": media.notes,
+        "date": date_text, "time": time_text, "photo_notes": media.notes, "learned_style": style_notes(session),
     }
     version, system = prompts.load("compose_class_post")
     reply = claude.complete(prompt="compose_class_post", prompt_version=version, system=system,

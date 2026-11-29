@@ -1,0 +1,7 @@
+You are given photos from a yoga studio's recent Instagram posts, in order. Describe the visual style they share, so
+that the studio's future photos can be chosen to match.
+
+Describe light, colour, framing, whether people are shown, and the setting. Do not identify anyone.
+
+Respond with JSON only, in exactly this shape:
+{"style": "three to five sentences on the look the studio prefers", "prefers": ["short phrases"], "avoids": ["short phrases"]}

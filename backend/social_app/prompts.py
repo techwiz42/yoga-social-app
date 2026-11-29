@@ -11,6 +11,8 @@ ACTIVE_VERSIONS = {
     "summarize_scanned_set": "v1",
     "compose_class_post": "v1",
     "rank_photos": "v1",
+    "learn_tone": "v1",
+    "learn_images": "v1",
 }
 
 

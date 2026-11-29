@@ -13,6 +13,7 @@ from . import job_lock, prompts
 from .claude import Claude
 from .content_safety import flag_reason, times_in, unsupported_times
 from .models import AuditEntry, ClassRecord, Media, Post, Setting
+from .style_learning import style_notes
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
 MAX_EXAMPLES = 20
@@ -83,6 +84,7 @@ def _payload(session: Session, year: int, month: int) -> dict:
         "media": [{"id": m.id, "score": m.score, "notes": m.notes} for m in eligible],
         "voice_guide": _setting(session, "voice_guide"),
         "approved_examples": _setting(session, "approved_examples")[:MAX_EXAMPLES],
+        "learned_style": style_notes(session),
     }, {m.id for m in eligible}, {c.date for c in classes}
 
 

@@ -97,6 +97,15 @@ def build_app(env: Mapping[str, str] | None = None):
             report = sync(session, drive, claude, e["PHOTO_FOLDER_ID"], e["CLASS_SETS_FOLDER_ID"], together=together)
             return report.__dict__
 
+    def run_learn():
+        from .style_learning import learn_style
+
+        with factory() as session:
+            client = _instagram_client(session)
+            posts = client.list_media(40)
+            learned = learn_style(session, http, claude, together, posts, utcnow())
+            return {"posts_read": learned["posts_read"], "photos_read": learned["photos_read"]}
+
     def run_comments():
         with factory() as session:
             if not settings.live_publishing:
@@ -119,7 +128,7 @@ def build_app(env: Mapping[str, str] | None = None):
         codec=codec,
         drive=drive,
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
-        jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync),
+        jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync, learn=run_learn),
         search=run_search,
         instagram=instagram,
         claude=claude,

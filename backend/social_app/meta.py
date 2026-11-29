@@ -60,6 +60,18 @@ class MetaClient:
                 return comments
             body = self._request_url("GET", next_url)
 
+    def list_media(self, limit: int = 40) -> list[dict[str, Any]]:
+        """The account's own recent posts, newest first, with the fields used to learn its style."""
+        fields = "id,caption,media_type,media_url,timestamp,permalink"
+        posts: list[dict[str, Any]] = []
+        body = self._request("GET", f"/{self._ig}/media", params={"fields": fields, "limit": 25})
+        while True:
+            posts.extend(body.get("data", []))
+            next_url = (body.get("paging") or {}).get("next")
+            if not next_url or len(posts) >= limit:
+                return posts[:limit]
+            body = self._request_url("GET", next_url)
+
     def reply(self, platform: str, platform_comment_id: str, text: str) -> None:
         self._require_instagram(platform)
         self._request("POST", f"/{platform_comment_id}/replies", {"message": text})
