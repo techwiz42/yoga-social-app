@@ -513,3 +513,22 @@ def test_a_photo_thumbnail_is_the_instagram_crop_and_needs_a_session(session, se
     image = _Image.open(_io.BytesIO(response.content))
     assert round(image.width / image.height, 2) == 0.8
     assert client.get("/api/media/999/thumbnail").status_code == 404
+
+
+def test_connecting_redirects_to_instagram_for_both_roles(session_factory):
+    import httpx
+
+    from social_app.api import create_app
+    from social_app.instagram_connect import InstagramConnector
+
+    connector = InstagramConnector(httpx.Client(), "app-id", "app-secret", "https://x/api/instagram/callback", KEY)
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None), instagram=connector, clock=lambda: NOW)
+    client = TestClient(create_app(deps), base_url="https://testserver")
+    for who in (INSTRUCTOR, OWNER):
+        client.headers.update(basic(who))
+        response = client.get("/api/instagram/connect", follow_redirects=False)
+        assert response.status_code == 302
+        assert response.headers["location"].startswith("https://www.instagram.com/oauth/authorize?")
