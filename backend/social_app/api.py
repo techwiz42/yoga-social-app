@@ -356,8 +356,9 @@ def create_app(deps: AppDeps) -> FastAPI:
         return RedirectResponse(deps.instagram.start(session), status_code=302)
 
     @app.get("/api/instagram/callback")
-    def instagram_callback(code: str, state: str, user: auth.User = Depends(get_user),
-                           session: Session = Depends(session_scope)):
+    def instagram_callback(code: str, state: str, session: Session = Depends(session_scope)):
+        # Facebook redirects the browser here from another site, so the session cookie (SameSite=strict) is not sent.
+        # The one-time state value, created when the connection was started, is what proves this response is ours.
         from .token_check import TokenError
 
         if deps.instagram is None:
@@ -366,7 +367,7 @@ def create_app(deps: AppDeps) -> FastAPI:
             deps.instagram.finish(session, code.split("#")[0], state, deps.clock())
         except TokenError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
-        session.add(AuditEntry(actor=user.role, action="instagram_connected", target="instagram"))
+        session.add(AuditEntry(actor="system", action="instagram_connected", target="instagram"))
         session.commit()
         return RedirectResponse("/", status_code=302)
 

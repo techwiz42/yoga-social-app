@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from urllib.parse import parse_qs, urlsplit
 from sqlalchemy import select
 
 from social_app import auth
@@ -543,3 +544,31 @@ def test_the_privacy_and_terms_pages_are_public_and_name_the_app(session_factory
         assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
         for word in words:
             assert word in response.text, (path, word)
+
+
+def test_the_instagram_callback_needs_the_connection_state_not_a_session(session, session_factory):
+    import httpx
+
+    from social_app.api import create_app
+    from social_app.instagram_connect import InstagramConnector
+
+    def handler(request):
+        if request.url.path.endswith("/oauth/access_token"):
+            return httpx.Response(200, json={"access_token": "SUAT"})
+        return httpx.Response(200, json={"data": [{"id": "17841", "username": "YogaYoga.yo"}]})
+
+    connector = InstagramConnector(httpx.Client(transport=httpx.MockTransport(handler)), "app-id", "app-secret",
+                                   "config-123", "v27.0", "https://x/api/instagram/callback", b"k" * 32)
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None), instagram=connector, clock=lambda: NOW)
+    client = TestClient(create_app(deps), base_url="https://testserver")
+    start = client.get("/api/instagram/connect", follow_redirects=False)
+    state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+    response = client.get("/api/instagram/callback", params={"code": "c", "state": state}, follow_redirects=False)
+    assert response.status_code == 302
+    with session_factory() as check:
+        assert check.get(Setting, "ig_user_id").value_json == "17841"
+    refused = client.get("/api/instagram/callback", params={"code": "c", "state": "forged"}, follow_redirects=False)
+    assert refused.status_code == 400
