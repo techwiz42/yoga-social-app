@@ -68,7 +68,8 @@ class InstagramConnector:
         session.commit()
 
         token = _body(self._http.get(f"{GRAPH}/{self._version}/oauth/access_token", params={
-            "client_id": self._app_id, "client_secret": self._app_secret, "code": code}))["access_token"]
+            "client_id": self._app_id, "client_secret": self._app_secret, "code": code,
+            "redirect_uri": self._redirect_uri}))["access_token"]
         accounts = _body(self._http.get(f"{GRAPH}/{self._version}/me/assigned_instagram_accounts",
                                         params={"fields": "id,username"},
                                         headers={"Authorization": f"Bearer {token}"})).get("data", [])

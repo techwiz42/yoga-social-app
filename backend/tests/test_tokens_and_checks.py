@@ -101,7 +101,8 @@ def test_finishing_exchanges_the_code_and_stores_the_shared_account(session):
     conn.start(session)
     state = session.get(Setting, "ig_oauth_state").value_json
     assert conn.finish(session, "the-code", state, now) == "17841"
-    assert seen["exchange"] == {"client_id": "app-id", "client_secret": "app-secret", "code": "the-code"}
+    assert seen["exchange"] == {"client_id": "app-id", "client_secret": "app-secret", "code": "the-code",
+                                "redirect_uri": REDIRECT}
     assert load_token(session, KEY) == "SUAT-VALUE"
     assert "SUAT-VALUE" not in session.get(Setting, TOKEN_SETTING).value_json
     assert session.get(Setting, USER_SETTING).value_json == "17841"
