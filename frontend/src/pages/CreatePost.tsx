@@ -1,9 +1,25 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type Post } from "../api";
 import { errorText, Notice } from "../components";
+import { Thumbnail } from "./Review";
 
 interface SetHit { id: number; title: string; reason: string; link: string }
 interface PhotoHit { id: number; notes: string; reason: string }
+
+function printSet(link: string) {
+  const frame = document.createElement("iframe");
+  frame.style.position = "fixed";
+  frame.style.width = "0";
+  frame.style.height = "0";
+  frame.style.border = "0";
+  frame.src = link;
+  frame.onload = () => {
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    setTimeout(() => frame.remove(), 60000);
+  };
+  document.body.appendChild(frame);
+}
 
 export function CreatePost() {
   const [intention, setIntention] = useState("");
@@ -89,7 +105,10 @@ export function CreatePost() {
                   <strong> {hit.title}</strong>
                 </label>
                 <p>{hit.reason}</p>
-                <a href={hit.link} target="_blank" rel="noreferrer">Open the set</a>
+                <p className="actions">
+                  <a className="button" href={hit.link} target="_blank" rel="noreferrer">Open the set</a>
+                  <button onClick={() => printSet(hit.link)}>Print the set</button>
+                </p>
               </li>
             ))}
           </ol>
@@ -106,6 +125,7 @@ export function CreatePost() {
                   <input type="radio" name="photo" checked={photoId === hit.id} onChange={() => setPhotoId(hit.id)} />
                   <strong> Photo {hit.id}</strong>
                 </label>
+                <Thumbnail id={hit.id} alt={`Photo ${hit.id}`} />
                 <p>{hit.notes}</p>
                 <p className="muted">{hit.reason}</p>
               </li>
@@ -136,11 +156,20 @@ export function CreatePost() {
         </div>
       )}
 
-      {made && (
-        <article className="card">
-          <p className="caption">{made.caption}</p>
-          {made.flag_reason && <p className="flag">Held: {made.flag_reason}</p>}
-        </article>
+      {(photoId !== null || made) && (
+        <div className="card ig-preview">
+          <h3>Preview as it will be posted</h3>
+          {photoId !== null && <Thumbnail id={photoId} alt={`Photo ${photoId}`} />}
+          {made ? (
+            <>
+              <p className="caption">{made.caption}</p>
+              {made.hashtags.length > 0 && <p className="tags">{made.hashtags.map((t) => `#${t}`).join(" ")}</p>}
+              {made.flag_reason && <p className="flag">Held: {made.flag_reason}</p>}
+            </>
+          ) : (
+            <p className="muted">The caption is drafted from the class set when you press Draft.</p>
+          )}
+        </div>
       )}
     </section>
   );

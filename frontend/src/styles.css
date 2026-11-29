@@ -106,3 +106,6 @@ select { width: auto; max-width: 100%; }
 .chip { margin: 0 4px 4px 0; padding: 2px 8px; font-size: 0.85rem; }
 .choice.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .draft-box { margin-top: 16px; }
+.thumb { display: block; width: 100%; max-width: 300px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; background: var(--line); margin: 8px 0; }
+.ig-preview { max-width: 320px; }
+.ig-preview .caption { margin-top: 8px; }

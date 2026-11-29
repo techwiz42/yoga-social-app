@@ -121,6 +121,10 @@ interface CardProps {
   onAction: (action: () => Promise<unknown>, done: string) => Promise<void>;
 }
 
+export function Thumbnail({ id, alt }: { id: number; alt: string }) {
+  return <img className="thumb" src={`/api/media/${id}/thumbnail`} alt={alt} loading="lazy" />;
+}
+
 function PostCard({ post, role, media, onAction }: CardProps) {
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState(post.caption);
@@ -130,51 +134,52 @@ function PostCard({ post, role, media, onAction }: CardProps) {
 
   const scored = media.filter((m) => m.score !== null);
   const photos = post.media_ids.map((id) => media.find((m) => m.id === id)).filter((m): m is MediaItem => m !== undefined);
+  const first = photos[0];
 
   return (
     <article className={`card status-${post.status}`}>
       <header className="card-head">
         <span className="time">{post.scheduled_at ? localTime(post.scheduled_at) : "No time"}</span>
-        <span className="platforms">{post.platforms.join(" + ")}</span>
+        <span className="platforms">Instagram</span>
         <span className={`badge ${post.status}`}>{STATUS_LABEL[post.status]}</span>
       </header>
       {post.flag_reason && <p className="flag">Held: {post.flag_reason}</p>}
       {post.error && <p className="flag">Publish error: {post.error}</p>}
 
-      {editing ? (
-        <div className="editor">
-          <textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Caption" />
-          <input value={tags} onChange={(e) => setTags(e.target.value)} aria-label="Hashtags" />
-          <div className="actions">
-            <button
-              className="primary"
-              onClick={async () => {
-                await onAction(() => api.editPost(post.id, caption, parseHashtags(tags)), "Caption saved.");
-                setEditing(false);
-              }}
-            >
-              Save caption
-            </button>
-            <button onClick={() => setEditing(false)}>Cancel</button>
-          </div>
-        </div>
-      ) : (
-        <p className="caption">{post.caption}</p>
-      )}
-      {!editing && post.hashtags.length > 0 && <p className="tags">{formatHashtags(post.hashtags)}</p>}
-
-      <div className="photos">
-        {photos.map((m) => (
-          <span key={m.id} className="photo">
-            Photo {m.id}
-            {m.people_present && !m.has_release && <em> · people, no release</em>}
-            {m.people_present && !m.has_release && role === "instructor" && (
-              <button onClick={() => onAction(() => api.setRelease(m.id, true), "Marked as released.")}>
+      <div className="ig-preview">
+        {first && <Thumbnail id={first.id} alt={`Photo ${first.id}`} />}
+        {first && first.people_present && !first.has_release && (
+          <p className="flag">This photo shows people and has no release, so it will not publish.
+            {role === "instructor" && (
+              <button onClick={() => onAction(() => api.setRelease(first.id, true), "Marked as released.")}>
                 Mark released
               </button>
             )}
-          </span>
-        ))}
+          </p>
+        )}
+        {editing ? (
+          <div className="editor">
+            <textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Caption" />
+            <input value={tags} onChange={(e) => setTags(e.target.value)} aria-label="Hashtags" />
+            <div className="actions">
+              <button
+                className="primary"
+                onClick={async () => {
+                  await onAction(() => api.editPost(post.id, caption, parseHashtags(tags)), "Caption saved.");
+                  setEditing(false);
+                }}
+              >
+                Save caption
+              </button>
+              <button onClick={() => setEditing(false)}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="caption">{post.caption}</p>
+            {post.hashtags.length > 0 && <p className="tags">{formatHashtags(post.hashtags)}</p>}
+          </>
+        )}
       </div>
 
       {swapping && (
@@ -185,6 +190,7 @@ function PostCard({ post, role, media, onAction }: CardProps) {
               <option key={m.id} value={m.id}>Photo {m.id} (score {m.score})</option>
             ))}
           </select>
+          {photo !== null && <Thumbnail id={photo} alt={`Photo ${photo}`} />}
           <button
             disabled={photo === null}
             onClick={async () => {

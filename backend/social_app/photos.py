@@ -87,3 +87,12 @@ def score_unscored(session: Session, claude: Claude, drive: DriveClient) -> Scor
         except (ValueError, KeyError, json.JSONDecodeError):
             failed += 1
     return ScoringResult(scored=scored, failed=failed)
+
+
+def thumbnail_jpeg(data: bytes, width: int = 360) -> bytes:
+    """The 4:5 crop that Instagram will show, at a size for the review screens."""
+    crop = Image.open(io.BytesIO(render_formats(data)["4:5"]))
+    crop.thumbnail((width, round(width * 5 / 4)), Image.LANCZOS)
+    buffer = io.BytesIO()
+    crop.convert("RGB").save(buffer, format="JPEG", quality=85)
+    return buffer.getvalue()

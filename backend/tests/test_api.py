@@ -486,3 +486,30 @@ def test_instagram_status_is_readable_by_both_roles(session, instructor_client, 
     session.add(Setting(key="ig_user_id", value_json="17841"))
     session.commit()
     assert owner_client.get("/api/instagram/status").json()["connected"] is True
+
+
+def test_a_photo_thumbnail_is_the_instagram_crop_and_needs_a_session(session, session_factory):
+    import io as _io
+
+    from PIL import Image as _Image
+
+    class PhotoDrive(DriveStub):
+        def download(self, file_id):
+            buffer = _io.BytesIO()
+            _Image.new("RGB", (1200, 900), (200, 120, 90)).save(buffer, format="JPEG")
+            return buffer.getvalue()
+
+    add_media(session, 5)
+    from social_app.api import create_app
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        codec=auth.SessionCodec(SESSION_SECRET), drive=PhotoDrive(), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None), clock=lambda: NOW)
+    client = TestClient(create_app(deps), base_url="https://testserver")
+    assert client.get("/api/media/5/thumbnail").status_code == 401
+    client.headers.update(basic(INSTRUCTOR))
+    response = client.get("/api/media/5/thumbnail")
+    assert response.status_code == 200 and response.headers["content-type"] == "image/jpeg"
+    image = _Image.open(_io.BytesIO(response.content))
+    assert round(image.width / image.height, 2) == 0.8
+    assert client.get("/api/media/999/thumbnail").status_code == 404
