@@ -337,7 +337,13 @@ def create_app(deps: AppDeps) -> FastAPI:
         key = (post.id, media.id, post.caption, deps.font_path)
         jpeg = _post_images.get(key)
         if jpeg is None:
-            jpeg = render_post_image(deps.drive.download(media.drive_file_id), post.caption, deps.font_path)
+            from .drive import DriveError
+
+            try:
+                data = deps.drive.download(media.drive_file_id)
+            except DriveError as exc:
+                raise HTTPException(status_code=503, detail="the photo could not be fetched from Drive; try again") from exc
+            jpeg = render_post_image(data, post.caption, deps.font_path)
             _post_images.put(key, jpeg)
         return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
 

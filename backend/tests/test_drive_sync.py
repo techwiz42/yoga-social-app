@@ -134,8 +134,9 @@ def test_the_download_retries_before_giving_up(monkeypatch):
             raise OSError("broken pipe")
 
     monkeypatch.setattr(http_module, "MediaIoBaseDownload", FailingDownloader)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
     with pytest.raises(DriveError):
-        GoogleDriveClient._fetch(object())
+        GoogleDriveClient._fetch(lambda: object())
     assert len(attempts) == 3
 
 

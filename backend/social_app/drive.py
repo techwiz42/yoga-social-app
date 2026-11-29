@@ -74,32 +74,36 @@ class GoogleDriveClient:
                 return files
 
     def download(self, file_id: str) -> bytes:
-        return self._fetch(self._service.files().get_media(fileId=file_id))
+        return self._fetch(lambda: self._service.files().get_media(fileId=file_id))
 
     def export_text(self, file_id: str) -> bytes:
-        return self._fetch(self._service.files().export_media(fileId=file_id, mimeType="text/plain"))
+        return self._fetch(lambda: self._service.files().export_media(fileId=file_id, mimeType="text/plain"))
 
     def export_pdf(self, file_id: str) -> bytes:
-        return self._fetch(self._service.files().export_media(fileId=file_id, mimeType="application/pdf"))
+        return self._fetch(lambda: self._service.files().export_media(fileId=file_id, mimeType="application/pdf"))
 
     def describe(self, file_id: str) -> dict:
         return self._service.files().get(fileId=file_id, fields="name,mimeType").execute()
 
     @staticmethod
-    def _fetch(request) -> bytes:
+    def _fetch(make_request) -> bytes:
+        """Download with a fresh request each attempt, so a failed token refresh is not retried with the same state."""
+        import time
+
         from googleapiclient.http import MediaIoBaseDownload
 
         last: Exception | None = None
-        for _attempt in range(3):
+        for attempt in range(3):
             buffer = io.BytesIO()
             try:
-                downloader = MediaIoBaseDownload(buffer, request)
+                downloader = MediaIoBaseDownload(buffer, make_request())
                 done = False
                 while not done:
                     _, done = downloader.next_chunk()
                 return buffer.getvalue()
             except Exception as exc:
                 last = exc
+                time.sleep(0.5 * (attempt + 1))
         raise DriveError(f"the file could not be downloaded from Drive: {last}") from last
 
 
