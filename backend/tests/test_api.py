@@ -521,7 +521,8 @@ def test_connecting_redirects_to_instagram_for_both_roles(session_factory):
     from social_app.api import create_app
     from social_app.instagram_connect import InstagramConnector
 
-    connector = InstagramConnector(httpx.Client(), "app-id", "app-secret", "https://x/api/instagram/callback", KEY)
+    connector = InstagramConnector(httpx.Client(), "app-id", "app-secret", "https://x/api/instagram/callback",
+                                   b"k" * 32)
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
