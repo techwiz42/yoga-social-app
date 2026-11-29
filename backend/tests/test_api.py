@@ -533,3 +533,13 @@ def test_connecting_redirects_to_instagram_for_both_roles(session_factory):
         response = client.get("/api/instagram/connect", follow_redirects=False)
         assert response.status_code == 302
         assert response.headers["location"].startswith("https://www.instagram.com/oauth/authorize?")
+
+
+def test_the_privacy_and_terms_pages_are_public_and_name_the_app(session_factory):
+    client = make_client(session_factory)
+    for path, words in [("/privacy", ["Privacy policy", "Deleting your data", "Instagram"]),
+                        ("/terms", ["Terms of service", "Posting"])]:
+        response = client.get(path)
+        assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
+        for word in words:
+            assert word in response.text, (path, word)

@@ -9,7 +9,7 @@ from typing import Any
 from datetime import timedelta
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -150,6 +150,18 @@ def create_app(deps: AppDeps) -> FastAPI:
             if request.headers.get(auth.CLIENT_HEADER) != "1":
                 return Response(status_code=403, content="missing client header")
         return await call_next(request)
+
+    @app.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
+    def privacy_page():
+        from .legal import page
+
+        return HTMLResponse(page("privacy"))
+
+    @app.get("/terms", response_class=HTMLResponse, include_in_schema=False)
+    def terms_page():
+        from .legal import page
+
+        return HTMLResponse(page("terms"))
 
     @app.get("/api/me")
     def me(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
