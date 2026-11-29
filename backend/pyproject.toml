@@ -8,10 +8,14 @@ dependencies = [
     "pydantic",
     "apscheduler>=3.10,<4",
     "pillow",
+    "pypdf",
+    "python-docx",
+    "google-api-python-client",
+    "google-auth",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx"]
+dev = ["pytest", "httpx", "reportlab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

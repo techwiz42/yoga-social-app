@@ -1,16 +1,16 @@
 # Tasks
 
 ## 1. Data model and publishing state machine
-- [ ] 1.1 Set up the backend project (Python 3.12, FastAPI, SQLAlchemy, Pydantic, APScheduler, Pillow) with pytest
-- [ ] 1.2 Create tables `classes`, `media`, `posts`, `comments`, `settings`, `audit_log` with migrations
-- [ ] 1.3 Implement the post state machine with one transition table and tests for every allowed and refused transition
-- [ ] 1.4 Implement the job lock so scheduled and manual runs never overlap, with tests
+- [x] 1.1 Set up the backend project (Python 3.12, FastAPI, SQLAlchemy, Pydantic, APScheduler, Pillow) with pytest
+- [x] 1.2 Create tables `classes`, `media`, `posts`, `comments`, `settings`, `audit_log` with migrations
+- [x] 1.3 Implement the post state machine with one transition table and tests for every allowed and refused transition
+- [x] 1.4 Implement the job lock so scheduled and manual runs never overlap, with tests
 
 ## 2. Class-set ingest and Drive discovery
-- [ ] 2.1 Parse PDF, DOCX, TXT, and Google Doc input into class records, with sample files and tests
-- [ ] 2.2 Implement "no invented details" and "unparseable line goes to inbox" with tests
-- [ ] 2.3 Implement idempotent re-ingest with tests
-- [ ] 2.4 Implement photo discovery with the Drive service account (two folders, read-only scope) and duplicate detection by hash, with tests using a fake Drive client
+- [x] 2.1 Parse PDF, DOCX, TXT, and Google Doc input into class records, with sample files and tests
+- [x] 2.2 Implement "no invented details" and "unparseable line goes to inbox" with tests
+- [x] 2.3 Implement idempotent re-ingest with tests
+- [x] 2.4 Implement photo discovery with the Drive service account (two folders, read-only scope) and duplicate detection by hash, with tests using a fake Drive client
 
 ## 3. Drafting
 - [ ] 3.1 Implement the Claude wrapper (timeouts, retries, daily budget, audit records) with a mocked client in tests
