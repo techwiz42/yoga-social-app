@@ -1,0 +1,46 @@
+# Tasks
+
+## 1. Data model and publishing state machine
+- [ ] 1.1 Set up the backend project (Python 3.12, FastAPI, SQLAlchemy, Pydantic, APScheduler, Pillow) with pytest
+- [ ] 1.2 Create tables `classes`, `media`, `posts`, `comments`, `settings`, `audit_log` with migrations
+- [ ] 1.3 Implement the post state machine with one transition table and tests for every allowed and refused transition
+- [ ] 1.4 Implement the job lock so scheduled and manual runs never overlap, with tests
+
+## 2. Class-set ingest and Drive discovery
+- [ ] 2.1 Parse PDF, DOCX, TXT, and Google Doc input into class records, with sample files and tests
+- [ ] 2.2 Implement "no invented details" and "unparseable line goes to inbox" with tests
+- [ ] 2.3 Implement idempotent re-ingest with tests
+- [ ] 2.4 Implement photo discovery with the Drive service account (two folders, read-only scope) and duplicate detection by hash, with tests using a fake Drive client
+
+## 3. Drafting
+- [ ] 3.1 Implement the Claude wrapper (timeouts, retries, daily budget, audit records) with a mocked client in tests
+- [ ] 3.2 Create versioned prompt files in `prompts/`
+- [ ] 3.3 Implement the monthly drafting job (25th, 09:00 America/Los_Angeles) and the manual trigger, with tests
+- [ ] 3.4 Implement photo scoring and 4:5, 1:1, 9:16 cropping with Pillow, with tests on sample images
+
+## 4. Publishing
+- [ ] 4.1 Confirm current Meta Graph API endpoints and permissions against Meta's documentation and record them in the design
+- [ ] 4.2 Implement the fake client and the hourly publishing job, including overdue handling and the one-per-platform-per-hour limit, with tests
+- [ ] 4.3 Implement the live Meta client behind a feature flag (default off), with tests against recorded responses
+- [ ] 4.4 Implement the daily Meta token expiry check and owner alert, with tests
+
+## 5. Comments and safety
+- [ ] 5.1 Implement the content-safety module with one test per rule (flagged and allowed cases)
+- [ ] 5.2 Implement comment fetch and three-way classification, with tests for each category and the banned-term override
+- [ ] 5.3 Implement template replies with the three-per-hour limit, with tests
+- [ ] 5.4 Implement the two-hourly comment job and the inbox entries for needs-human items, with tests
+
+## 6. Frontend
+- [ ] 6.1 Set up Vite + React + TypeScript with plain CSS
+- [ ] 6.2 Build the login page (Google sign-in) and session handling
+- [ ] 6.3 Build the review page (list and calendar, approve all, approve subset, edit, swap photo, skip)
+- [ ] 6.4 Build the inbox, settings (voice guide, banned terms, auto-approve delay, pause), and health pages
+- [ ] 6.5 Add Vitest tests for the state display helpers and calendar grouping
+- [ ] 6.6 Verify the golden path in a browser against the dry-run backend, including the pause toggle
+
+## 7. Deployment and documentation
+- [ ] 7.1 Write `deploy/`: systemd unit, example Caddy block, install script, `.env.example` with names only
+- [ ] 7.2 Write the README: local setup, Meta app creation, Google service account setup, where each secret goes, and what the owner must do by hand (Meta app review, Drive folder sharing)
+- [ ] 7.3 Implement nightly backups with 14-day retention, with a test for the retention rule
+- [ ] 7.4 Check the memory footprint on a VM the same size as the target before go-live
+- [ ] 7.5 Owner sign-off before any live publish: flip the live flag only after dry-run output has been reviewed

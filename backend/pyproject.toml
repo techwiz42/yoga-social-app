@@ -1,0 +1,18 @@
+[project]
+name = "social-app"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "sqlalchemy>=2.0",
+    "pydantic",
+    "apscheduler>=3.10,<4",
+    "pillow",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
