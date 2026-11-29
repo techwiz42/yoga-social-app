@@ -118,3 +118,36 @@ def test_a_failed_photo_reading_keeps_the_tone_and_does_not_fail_the_review(sess
         lambda request: httpx.Response(200, content=jpeg(), headers={"content-type": "image/jpeg"})))
     learned = learn_style(session, http, claude, Failing(), posts, NOW)
     assert learned["voice"] == "Plain and kind." and learned["photos_read"] == 0
+
+
+def test_photos_that_fit_the_look_come_first_and_poor_fits_are_left_out():
+    from social_app.models import Media
+    from social_app.style_learning import styled_photos
+
+    def photo(id, fit, score=5.0):
+        return Media(id=id, drive_file_id=f"f{id}", sha256="a" * 64, width=1, height=1, score=score, style_fit=fit)
+
+    chosen = styled_photos([photo(1, 3.0), photo(2, 8.0), photo(3, 6.0), photo(4, None)])
+    assert [m.id for m in chosen] == [2, 3, 4]
+
+
+def test_every_photo_that_may_be_drafted_is_scored_against_the_look(session, session_factory):
+    from social_app.models import Media
+    from social_app.style_learning import score_styles
+
+    session.add(Setting(key="learned_style", value_json={"look": "Warm natural light.", "examples": []}))
+    session.add(Media(id=1, drive_file_id="f1", sha256="a" * 64, width=800, height=600, score=6.0))
+    session.add(Media(id=2, drive_file_id="f2", sha256="b" * 64, width=800, height=600, score=6.0,
+                      people_present=True, has_release=False))
+    session.commit()
+    together = FakeTogether('{"score": 8, "reason": "A calm, candid studio photo."}')
+
+    class Drive:
+        def download(self, file_id):
+            return jpeg()
+
+    result = score_styles(session, together, Drive())
+    assert result == {"scored": 1, "failed": 0}
+    photo = session.get(Media, 1)
+    assert photo.style_fit == 8.0 and photo.style_note == "A calm, candid studio photo."
+    assert session.get(Media, 2).style_fit is None

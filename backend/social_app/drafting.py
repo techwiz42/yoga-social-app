@@ -13,7 +13,7 @@ from . import job_lock, prompts
 from .claude import Claude
 from .content_safety import flag_reason, times_in, unsupported_times
 from .models import AuditEntry, ClassRecord, Media, Post, Setting
-from .style_learning import style_notes
+from .style_learning import style_notes, styled_photos
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
 MAX_EXAMPLES = 20
@@ -76,12 +76,13 @@ def _payload(session: Session, year: int, month: int) -> dict:
         select(ClassRecord).where(ClassRecord.date >= start, ClassRecord.date < end).order_by(ClassRecord.date)).all()
     media = session.scalars(select(Media).where(Media.score.is_not(None)).order_by(Media.score.desc())).all()
     eligible = [m for m in media if (not m.people_present) or m.has_release]
+    eligible = styled_photos(eligible)
     return {
         "month": month_key(year, month),
         "classes": [
             {"date": c.date, "time": c.time, "theme": c.theme, "poses": c.poses} for c in classes
         ],
-        "media": [{"id": m.id, "score": m.score, "notes": m.notes} for m in eligible],
+        "media": [{"id": m.id, "score": m.score, "style_fit": m.style_fit, "notes": m.notes} for m in eligible],
         "voice_guide": _setting(session, "voice_guide"),
         "approved_examples": _setting(session, "approved_examples")[:MAX_EXAMPLES],
         "learned_style": style_notes(session),

@@ -31,6 +31,8 @@ class Media(Base):
     people_present: Mapped[bool] = mapped_column(Boolean, default=False)
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    style_fit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    style_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class Post(Base):

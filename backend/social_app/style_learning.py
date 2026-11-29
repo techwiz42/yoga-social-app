@@ -91,3 +91,55 @@ def style_notes(session: Session) -> str:
     if value.get("avoids"):
         parts.append("Photos to avoid: " + ", ".join(value["avoids"]))
     return "\n".join(p for p in parts if p)
+
+
+STYLE_FIT_THRESHOLD = 5.0
+
+
+def _style_fit_reply(text: str) -> tuple[float, str]:
+    data = _json_object(text, "reason")
+    score = float(data.get("score", 0))
+    return max(0.0, min(10.0, score)), str(data.get("reason", "")).strip()
+
+
+def score_style_fit(session: Session, together, media, data: bytes, style: str) -> None:
+    """How closely one photo matches the learned look. Stored on the photo for drafting."""
+    from .photos import _jpeg_for_model
+
+    version, system = prompts.load("score_style")
+    content = [{"type": "text", "text": f"The studio's learned style notes:\n{style}"},
+               image_part(_jpeg_for_model(data), "image/jpeg")]
+    reply = together.complete(prompt="score_style", prompt_version=version, system=system, content=content,
+                              max_tokens=300, refs={"media_id": media.id})
+    media.style_fit, media.style_note = _style_fit_reply(reply.text)
+    session.commit()
+
+
+def score_styles(session: Session, together, drive, style: str | None = None) -> dict:
+    """Score every photo that drafting may use against the learned look. Run after the look is learned."""
+    from sqlalchemy import select
+
+    from .models import Media
+
+    style = style if style is not None else style_notes(session)
+    if not style:
+        return {"scored": 0, "failed": 0, "reason": "no learned style yet"}
+    scored = failed = 0
+    for media in session.scalars(select(Media).where(Media.score.is_not(None))).all():
+        if media.people_present and not media.has_release:
+            continue
+        try:
+            score_style_fit(session, together, media, drive.download(media.drive_file_id), style)
+            scored += 1
+        except (TogetherError, ValueError, KeyError, json.JSONDecodeError):
+            failed += 1
+    return {"scored": scored, "failed": failed}
+
+
+def styled_photos(eligible: list, threshold: float = STYLE_FIT_THRESHOLD) -> list:
+    """Photos for drafting: those that fit the learned look, best fit first. Photos not yet scored (for example, added
+    since the look was last learned) follow them, so nothing is lost. Photos that scored below the threshold are left out."""
+    fitting = sorted((m for m in eligible if m.style_fit is not None and m.style_fit >= threshold),
+                     key=lambda m: (m.style_fit, m.score or 0), reverse=True)
+    unscored = [m for m in eligible if m.style_fit is None]
+    return fitting + unscored

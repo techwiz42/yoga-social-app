@@ -13,6 +13,7 @@ ACTIVE_VERSIONS = {
     "rank_photos": "v1",
     "learn_tone": "v1",
     "learn_images": "v1",
+    "score_style": "v1",
 }
 
 

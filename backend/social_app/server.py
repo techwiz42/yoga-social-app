@@ -105,7 +105,11 @@ def build_app(env: Mapping[str, str] | None = None):
             client = _instagram_client(session)
             posts = client.list_media(40)
             learned = learn_style(session, http, claude, together, posts, utcnow())
-            return {"posts_read": learned["posts_read"], "photos_read": learned["photos_read"]}
+            from .style_learning import score_styles
+
+            fit = score_styles(session, together, drive)
+            return {"posts_read": learned["posts_read"], "photos_read": learned["photos_read"],
+                    "photos_scored_for_style": fit["scored"], "style_failures": fit["failed"]}
 
     def run_comments():
         with factory() as session:
