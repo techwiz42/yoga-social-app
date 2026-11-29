@@ -101,6 +101,10 @@ export const api = {
   media: () => request<MediaItem[]>("GET", "/api/media"),
   setRelease: (id: number, released: boolean) =>
     request<{ id: number; has_release: boolean }>("POST", `/api/media/${id}/release`, { released }),
+  classSets: () => request<{ id: number; title: string; summary: string }[]>("GET", "/api/class-sets"),
+  suggestedDates: () => request<string[]>("GET", "/api/class-posts/suggested-dates"),
+  createClassPost: (body: { class_set_id: number; media_id: number; date: string; time: string }) =>
+    request<Post>("POST", "/api/class-posts", body),
   searchClassSets: (intention: string, n: number) =>
     request<ClassSetHit[]>("POST", "/api/class-sets/search", { intention, n }),
   inbox: () => request<InboxItem[]>("GET", "/api/inbox"),

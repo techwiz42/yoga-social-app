@@ -43,6 +43,7 @@ class AppDeps:
     jobs: Jobs
     search: Callable[..., Any] = None
     instagram: Any = None
+    claude: Any = None
     clock: Callable[[], datetime] = utcnow
     frontend_dir: Path | None = None
 
@@ -73,6 +74,13 @@ class SettingsBody(BaseModel):
 class SearchBody(BaseModel):
     intention: str = Field(min_length=1, max_length=500)
     n: int = Field(default=5, ge=1, le=50)
+
+
+class ClassPostBody(BaseModel):
+    class_set_id: int
+    media_id: int
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str = Field(pattern=r"^\d{2}:\d{2}$")
 
 
 class DraftBody(BaseModel):
@@ -233,6 +241,38 @@ def create_app(deps: AppDeps) -> FastAPI:
         return Response(content=content, media_type=media,
                         headers={"Content-Disposition": f'inline; filename="{filename}"',
                                  "Cache-Control": "private, no-store"})
+
+    @app.get("/api/class-sets")
+    def list_class_sets(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        rows = session.scalars(select(ClassSet).order_by(ClassSet.title)).all()
+        return [{"id": r.id, "title": r.title, "summary": r.summary} for r in rows]
+
+    @app.get("/api/class-posts/suggested-dates")
+    def suggested(user: auth.User = Depends(get_user)):
+        from .class_posts import suggested_dates
+
+        return [d.isoformat() for d in suggested_dates(deps.clock().date())]
+
+    @app.post("/api/class-posts")
+    def create_class_post(body: ClassPostBody, user: auth.User = Depends(get_user),
+                          session: Session = Depends(session_scope)):
+        from datetime import datetime as _datetime
+
+        from .class_posts import ClassPostError, compose
+
+        if deps.claude is None:
+            raise HTTPException(status_code=503, detail="drafting is not configured")
+        try:
+            when = _datetime.fromisoformat(f"{body.date}T{body.time}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="date or time is not valid")
+        try:
+            post = compose(session, deps.claude, body.class_set_id, body.media_id, when, deps.clock())
+        except ClassPostError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        session.add(AuditEntry(actor=user.role, action="compose_class_post", target=f"post:{post.id}"))
+        session.commit()
+        return _post_view(post)
 
     @app.get("/api/instagram/connect")
     def instagram_connect(user: auth.User = Depends(owner), session: Session = Depends(session_scope)):

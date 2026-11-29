@@ -118,6 +118,7 @@ def build_app(env: Mapping[str, str] | None = None):
         jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync),
         search=run_search,
         instagram=instagram,
+        claude=claude,
         clock=utcnow,
         frontend_dir=Path(e["FRONTEND_DIST"]),
     )

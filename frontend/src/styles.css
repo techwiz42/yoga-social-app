@@ -101,3 +101,6 @@ select { width: auto; max-width: 100%; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
 .settings textarea { min-height: 160px; }
+.field { display: block; margin: 10px 0; }
+.field select, .field input { margin-top: 4px; }
+.chip { margin: 0 4px 4px 0; padding: 2px 8px; font-size: 0.85rem; }

@@ -1,0 +1,85 @@
+import json
+from datetime import date, datetime
+
+import pytest
+from sqlalchemy import select
+
+from social_app.class_posts import ClassPostError, compose, suggested_dates
+from social_app.models import ClassSet, Media, Post
+from tests.fakes import make_claude, text_reply
+
+NOW = datetime(2026, 11, 28, 9, 0)
+
+
+def seed(session, *, people=False, released=False, score=8.0):
+    session.add(ClassSet(drive_file_id="s1", title="Morning mountain", content_hash="h", summary="Standing poses that root.",
+                         themes=["grounding"], poses=["mountain", "tree"], intentions=["steady"]))
+    session.add(Media(id=1, drive_file_id="f1", sha256="a" * 64, width=1, height=1, score=score,
+                      people_present=people, has_release=released, notes="Mat by a window"))
+    session.commit()
+    return session.scalars(select(ClassSet)).one().id
+
+
+def reply(caption, tags=("yoga",)):
+    return text_reply(json.dumps({"caption": caption, "hashtags": list(tags)}))
+
+
+def test_the_suggested_dates_are_the_next_wednesdays_and_saturdays():
+    dates = suggested_dates(date(2026, 11, 28), count=4)
+    assert [d.strftime("%a") for d in dates] == ["Sat", "Wed", "Sat", "Wed"]
+    assert dates[0] == date(2026, 11, 28)
+
+
+def test_a_class_post_is_drafted_from_the_set_at_the_chosen_time(session, session_factory):
+    set_id = seed(session)
+    claude, api = make_claude(session_factory, [reply("Stand tall with us on Wednesday at 6:00 PM.")])
+    post = compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
+    assert post.status == "draft" and post.platforms == ["instagram"]
+    assert post.source_refs["batch"] == "2026-12" and post.source_refs["class_date"] == "2026-12-02"
+    assert post.scheduled_at == datetime(2026, 12, 3, 2, 0)  # 6 PM Pacific is 2 AM UTC the next day
+    payload = json.loads(api.calls[0]["messages"][0]["content"][0]["text"])
+    assert payload["class"]["title"] == "Morning mountain" and payload["time"] == "6:00 PM"
+    assert payload["date"] == "Wednesday, December 2, 2026"
+
+
+def test_a_caption_with_a_different_time_is_held_for_a_human(session, session_factory):
+    set_id = seed(session)
+    claude, _ = make_claude(session_factory, [reply("Join us at 8:00 PM.")])
+    post = compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
+    assert post.status == "needs_human" and "20:00" in post.flag_reason
+
+
+def test_a_health_claim_is_held_for_a_human(session, session_factory):
+    set_id = seed(session)
+    claude, _ = make_claude(session_factory, [reply("This class will heal your back.")])
+    assert compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW).status == "needs_human"
+
+
+def test_a_photo_with_people_and_no_release_is_refused_before_any_model_call(session, session_factory):
+    set_id = seed(session, people=True, released=False)
+    claude, api = make_claude(session_factory, [])
+    with pytest.raises(ClassPostError, match="release"):
+        compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
+    assert api.calls == []
+
+
+def test_an_unreviewed_photo_is_refused(session, session_factory):
+    set_id = seed(session, score=None)
+    claude, _ = make_claude(session_factory, [])
+    with pytest.raises(ClassPostError, match="not been reviewed"):
+        compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
+
+
+def test_a_time_that_has_passed_is_refused(session, session_factory):
+    set_id = seed(session)
+    claude, api = make_claude(session_factory, [])
+    with pytest.raises(ClassPostError, match="already passed"):
+        compose(session, claude, set_id, 1, datetime(2026, 11, 1, 18, 0), NOW)
+    assert api.calls == []
+
+
+def test_a_substitution_on_any_day_is_allowed(session, session_factory):
+    set_id = seed(session)
+    claude, _ = make_claude(session_factory, [reply("A calm Monday practice.")])
+    post = compose(session, claude, set_id, 1, datetime(2026, 12, 7, 18, 0), NOW)
+    assert post.source_refs["class_date"] == "2026-12-07"
