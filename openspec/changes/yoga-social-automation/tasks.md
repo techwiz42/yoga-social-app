@@ -23,7 +23,7 @@
 - [x] 4.2 Implement the fake client and the hourly publishing job, including overdue handling and the one-per-platform-per-hour limit, with tests
 - [x] 4.3 Implement the live Meta client behind a feature flag (default off), with tests against documented response shapes (hand-written; confirm on a Meta test account before go-live)
 - [x] 4.4 Implement the daily Meta token expiry check and owner alert, with tests
-- [ ] 4.5 Serve approved crops at unguessable, expiring HTTPS URLs so Instagram can fetch them. Serve only released or people-free photos. Required before any live Instagram publish.
+- [x] 4.5 Serve approved crops at unguessable, expiring HTTPS URLs so Instagram can fetch them. Serve only released or people-free photos. Required before any live Instagram publish.
 
 ## 5. Comments and safety
 - [x] 5.1 Implement the content-safety module with one test per rule (flagged and allowed cases)
