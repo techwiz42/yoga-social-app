@@ -65,8 +65,9 @@ def build_app(env: Mapping[str, str] | None = None):
                               [e["TOGETHERAI_MODEL"], e["TOGETHERAI_FALLBACK_MODEL"]], factory,
                               daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
     instagram = None
-    if e.get("META_APP_ID") and e.get("META_APP_SECRET"):
-        instagram = InstagramConnector(http, e["META_APP_ID"], e["META_APP_SECRET"],
+    if e.get("META_APP_ID") and e.get("META_APP_SECRET") and e.get("META_CONFIG_ID") and e.get("META_GRAPH_VERSION"):
+        instagram = InstagramConnector(http, e["META_APP_ID"], e["META_APP_SECRET"], e["META_CONFIG_ID"],
+                                       e["META_GRAPH_VERSION"],
                                        f"{e['PUBLIC_BASE_URL'].rstrip('/')}/api/instagram/callback", settings.token_key)
     image_url_for = make_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
 
@@ -166,7 +167,7 @@ def make_app(env: Mapping[str, str] | None = None):
     add_comments_job(scheduler, deps.jobs.comments)
     add_drive_sync_job(scheduler, deps.jobs.sync)
     if app.state.instagram is not None:
-        add_instagram_refresh_job(scheduler, lambda: _instagram_refresh(app.state.instagram, deps.session_factory))
+        add_instagram_refresh_job(scheduler, lambda: _instagram_check(app.state.instagram, deps.session_factory))
     add_auto_approve_job(scheduler, lambda: _auto_approve(deps.session_factory))
     add_backup_job(scheduler, lambda: _backup(app.state.database_path, app.state.backup_dir))
     scheduler.start()
@@ -174,9 +175,9 @@ def make_app(env: Mapping[str, str] | None = None):
     return app
 
 
-def _instagram_refresh(connector, session_factory) -> None:
+def _instagram_check(connector, session_factory) -> None:
     with session_factory() as session:
-        connector.refresh_if_due(session, utcnow())
+        connector.check_if_due(session, utcnow())
 
 
 def _backup(database_path: Path, backup_dir: Path) -> None:

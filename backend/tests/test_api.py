@@ -521,8 +521,8 @@ def test_connecting_redirects_to_instagram_for_both_roles(session_factory):
     from social_app.api import create_app
     from social_app.instagram_connect import InstagramConnector
 
-    connector = InstagramConnector(httpx.Client(), "app-id", "app-secret", "https://x/api/instagram/callback",
-                                   b"k" * 32)
+    connector = InstagramConnector(httpx.Client(), "app-id", "app-secret", "config-123", "v27.0",
+                                   "https://x/api/instagram/callback", b"k" * 32)
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
@@ -532,7 +532,7 @@ def test_connecting_redirects_to_instagram_for_both_roles(session_factory):
         client.headers.update(basic(who))
         response = client.get("/api/instagram/connect", follow_redirects=False)
         assert response.status_code == 302
-        assert response.headers["location"].startswith("https://www.instagram.com/oauth/authorize?")
+        assert response.headers["location"].startswith("https://www.facebook.com/dialog/oauth?")
 
 
 def test_the_privacy_and_terms_pages_are_public_and_name_the_app(session_factory):

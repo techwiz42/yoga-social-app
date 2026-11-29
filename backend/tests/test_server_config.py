@@ -62,7 +62,8 @@ def test_the_app_refuses_to_start_without_the_built_frontend(tmp_path, monkeypat
 def test_the_scheduled_jobs_are_registered_when_the_app_starts(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "GoogleDriveClient", lambda path: None)
     monkeypatch.setattr(server.anthropic, "Anthropic", lambda api_key: None)
-    app = server.make_app(full_env(tmp_path, META_APP_ID="app", META_APP_SECRET="secret"))
+    app = server.make_app(full_env(tmp_path, META_APP_ID="app", META_APP_SECRET="secret", META_CONFIG_ID="config",
+                                   META_GRAPH_VERSION="v27.0"))
     try:
         ids = {job.id for job in app.state.scheduler.get_jobs()}
         assert ids == {DRAFTING_JOB_ID, PUBLISHING_JOB_ID, COMMENTS_JOB_ID, AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID,

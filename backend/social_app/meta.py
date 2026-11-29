@@ -6,7 +6,7 @@ import httpx
 
 from .comments import IncomingComment
 
-INSTAGRAM_HOST = "https://graph.instagram.com"
+GRAPH_HOST = "https://graph.facebook.com"
 PLATFORMS = ("instagram",)
 
 
@@ -15,7 +15,7 @@ class MetaError(Exception):
 
 
 class MetaClient:
-    """Instagram Login client: publishing and comments on the Instagram professional account. Requests carry the token
+    """Client for the Instagram professional account, through Unified Login (graph.facebook.com). Requests carry the token
     in the Authorization header, never in the URL, so it stays out of logs."""
 
     def __init__(
@@ -31,7 +31,7 @@ class MetaClient:
         clock: Callable[[], float] = time.monotonic,
     ):
         self._http = http
-        self._base = f"{INSTAGRAM_HOST}/{graph_version}"
+        self._base = f"{GRAPH_HOST}/{graph_version}"
         self._headers = {"Authorization": f"Bearer {token}"}
         self._ig = ig_user_id
         self._poll_every = poll_every

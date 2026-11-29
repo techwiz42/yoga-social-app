@@ -15,7 +15,7 @@ def client_with(handler):
 
 def test_comments_are_listed_with_their_username_and_text():
     def handler(request):
-        assert request.url.host == "graph.instagram.com" and request.url.path == "/v99.0/ig-media-1/comments"
+        assert request.url.host == "graph.facebook.com" and request.url.path == "/v99.0/ig-media-1/comments"
         assert request.url.params["fields"] == "id,text,username"
         return httpx.Response(200, json={"data": [
             {"id": "18001", "text": "What time is class?", "username": "sam"},

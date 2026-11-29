@@ -30,7 +30,7 @@ def test_publishing_is_a_container_then_a_publish_step_on_the_instagram_host():
         return httpx.Response(200, json={"id": "ig-media-9"})
 
     assert client_with(handler).publish("instagram", "Join us.", "https://images.test/1.jpg") == "ig-media-9"
-    assert seen[0][1] == "graph.instagram.com" and seen[0][2] == "/v99.0/17841/media"
+    assert seen[0][1] == "graph.facebook.com" and seen[0][2] == "/v99.0/17841/media"
     assert "image_url=https%3A%2F%2Fimages.test%2F1.jpg" in seen[0][3]
     assert seen[-1][2] == "/v99.0/17841/media_publish" and "creation_id=container-1" in seen[-1][3]
 
