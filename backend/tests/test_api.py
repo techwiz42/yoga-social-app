@@ -564,6 +564,7 @@ def test_the_instagram_callback_needs_the_connection_state_not_a_session(session
         codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
         jobs=Jobs(draft=None, publish=None, comments=None), instagram=connector, clock=lambda: NOW)
     client = TestClient(create_app(deps), base_url="https://testserver")
+    client.headers.update(basic(OWNER))
     start = client.get("/api/instagram/connect", follow_redirects=False)
     state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
     response = client.get("/api/instagram/callback", params={"code": "c", "state": state}, follow_redirects=False)
