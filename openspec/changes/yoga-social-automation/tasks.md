@@ -13,10 +13,10 @@
 - [x] 2.4 Implement photo discovery with the Drive service account (two folders, read-only scope) and duplicate detection by hash, with tests using a fake Drive client
 
 ## 3. Drafting
-- [ ] 3.1 Implement the Claude wrapper (timeouts, retries, daily budget, audit records) with a mocked client in tests
-- [ ] 3.2 Create versioned prompt files in `prompts/`
-- [ ] 3.3 Implement the monthly drafting job (25th, 09:00 America/Los_Angeles) and the manual trigger, with tests
-- [ ] 3.4 Implement photo scoring and 4:5, 1:1, 9:16 cropping with Pillow, with tests on sample images
+- [x] 3.1 Implement the Claude wrapper (timeouts, retries, daily budget, audit records) with a mocked client in tests
+- [x] 3.2 Create versioned prompt files in `prompts/`
+- [x] 3.3 Implement the monthly drafting job (25th, 09:00 America/Los_Angeles) and the manual trigger, with tests
+- [x] 3.4 Implement photo scoring and 4:5, 1:1, 9:16 cropping with Pillow, with tests on sample images
 
 ## 4. Publishing
 - [ ] 4.1 Confirm current Meta Graph API endpoints and permissions against Meta's documentation and record them in the design

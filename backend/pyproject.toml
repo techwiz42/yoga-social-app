@@ -12,6 +12,7 @@ dependencies = [
     "python-docx",
     "google-api-python-client",
     "google-auth",
+    "anthropic",
 ]
 
 [project.optional-dependencies]
