@@ -5,7 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .claude import BudgetExhausted, Claude
-from .class_sets import summarize_class_set, upsert_class_set
+from .class_sets import summarize_class_set, summarize_scanned_set, upsert_class_set
+from .scan_pages import ScanError, render_pdf_pages
+from .together import TogetherError
 from .documents import SUPPORTED_KINDS, extract_text, kind_for
 from .drive import GOOGLE_DOC_MIME, DriveClient, discover_photos
 from .models import ClassSet, InboxItem
@@ -31,17 +33,19 @@ def _document_name(name: str, mime: str) -> str | None:
     return None
 
 
-def _flag_unreadable(session: Session, drive_file_id: str, name: str) -> None:
+def _flag_unreadable(session: Session, drive_file_id: str, name: str, reason: str | None = None) -> None:
     source = f"class_set:{drive_file_id}"
     exists = session.scalar(select(InboxItem.id).where(InboxItem.source_ref == source,
                                                        InboxItem.resolved_at.is_(None)))
     if exists is None:
+        detail = reason or f"{name} has no readable text and could not be read as a scan."
         session.add(InboxItem(kind="unreadable_class_set", source_ref=source,
-                              detail=f"{name} has no readable text (a scan?). It is not searchable until it is replaced."))
+                              detail=f"{name}: {detail} It is not searchable until it is replaced."))
         session.commit()
 
 
-def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str, class_sets_folder: str) -> SyncReport:
+def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str, class_sets_folder: str,
+         together=None) -> SyncReport:
     """One pass over both Drive folders. Photos are discovered and scored. Each class set is summarized once, and again
     only when its content changes. When the daily model budget runs out, the remaining sets wait for the next pass."""
     photos = discover_photos(session, drive, photo_folder)
@@ -66,13 +70,22 @@ def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str
             text = extract_text(kind_for(name), data)
         except Exception:
             text = ""
-        if len(text.strip()) < MIN_READABLE_CHARS:
-            _flag_unreadable(session, item.file_id, name)
-            continue
         try:
-            summary = summarize_class_set(claude, item.file_id, text)
+            if len(text.strip()) >= MIN_READABLE_CHARS:
+                summary = summarize_class_set(claude, item.file_id, text)
+            elif name.lower().endswith(".pdf") and together is not None:
+                summary = summarize_scanned_set(together, item.file_id, render_pdf_pages(data))
+            else:
+                _flag_unreadable(session, item.file_id, name)
+                continue
+        except ScanError as exc:
+            _flag_unreadable(session, item.file_id, name, reason=str(exc))
+            continue
         except BudgetExhausted:
             budget_spent = True
+            pending += 1
+            continue
+        except TogetherError:
             pending += 1
             continue
         upsert_class_set(session, item.file_id, digest, summary)

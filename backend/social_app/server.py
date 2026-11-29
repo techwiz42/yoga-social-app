@@ -20,6 +20,7 @@ from .models import Setting
 from .publishing import run_publishing
 from .review import auto_approve
 from .signed_urls import make_image_url_for
+from .together import TogetherClient
 from .token_check import load_token
 
 
@@ -43,7 +44,8 @@ def build_app(env: Mapping[str, str] | None = None):
     for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH",
                  "INSTRUCTOR_PASSWORD_HASH", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET",
                  "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR",
-                 "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID"):
+                 "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID", "TOGETHERAI_API_KEY", "TOGETHERAI_MODEL",
+                 "TOGETHERAI_FALLBACK_MODEL"):
         _required(e, name)
     if settings.token_key is None:
         raise RuntimeError("TOKEN_ENC_KEY must be set")
@@ -57,6 +59,9 @@ def build_app(env: Mapping[str, str] | None = None):
     drive = GoogleDriveClient(e.get("DRIVE_SERVICE_ACCOUNT_FILE") or None)
     claude = Claude(AnthropicMessages(anthropic.Anthropic(api_key=e["ANTHROPIC_API_KEY"])), factory,
                     model=e["CLAUDE_MODEL"], daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
+    together = TogetherClient(httpx.Client(timeout=60), e["TOGETHERAI_API_KEY"],
+                              [e["TOGETHERAI_MODEL"], e["TOGETHERAI_FALLBACK_MODEL"]], factory,
+                              daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
     image_url_for = make_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
 
     def run_draft(year: int, month: int):
@@ -87,7 +92,7 @@ def build_app(env: Mapping[str, str] | None = None):
         from .drive_sync import sync
 
         with factory() as session:
-            report = sync(session, drive, claude, e["PHOTO_FOLDER_ID"], e["CLASS_SETS_FOLDER_ID"])
+            report = sync(session, drive, claude, e["PHOTO_FOLDER_ID"], e["CLASS_SETS_FOLDER_ID"], together=together)
             return report.__dict__
 
     def run_comments():

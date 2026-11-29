@@ -8,6 +8,7 @@ ACTIVE_VERSIONS = {
     "score_photo": "v1",
     "summarize_class_set": "v1",
     "rank_class_sets": "v1",
+    "summarize_scanned_set": "v1",
 }
 
 
