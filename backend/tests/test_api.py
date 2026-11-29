@@ -390,7 +390,7 @@ def test_the_class_set_search_returns_ranked_sets_with_reasons_to_both_roles(ses
     response = searching.post("/api/class-sets/search", json={"intention": "quieting, not sleepy", "n": 3})
     assert response.status_code == 200
     assert response.json()[0]["title"] == "Evening unwind"
-    assert response.json()[0]["link"].endswith("id=abc")
+    assert response.json()[0]["link"] == "/api/class-sets/3/file"
     assert calls == [("quieting, not sleepy", 3)]
 
 
@@ -413,3 +413,32 @@ def test_an_empty_search_is_refused_and_an_unconfigured_one_says_so(session_fact
     unconfigured = make_client(session_factory)
     unconfigured.headers.update(basic(OWNER, OWNER_PASSWORD))
     assert unconfigured.post("/api/class-sets/search", json={"intention": "steady"}).status_code == 503
+
+
+def test_a_class_set_is_served_to_a_signed_in_user_and_only_then(session, session_factory):
+    from social_app.models import ClassSet
+
+    class FileDrive(DriveStub):
+        def describe(self, file_id):
+            return {"name": "Flow.pdf", "mimeType": "application/pdf"}
+
+        def download(self, file_id):
+            return b"%PDF-1.4 scan bytes"
+
+    session.add(ClassSet(drive_file_id="abc", title="Flow", content_hash="h", summary="s", themes=[], poses=[],
+                         intentions=[]))
+    session.commit()
+    set_id = session.query(ClassSet).one().id
+    deps = AppDeps(session_factory=session_factory, basic=auth.BasicAuth(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        drive=FileDrive(), image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
+        clock=lambda: NOW)
+    from social_app.api import create_app
+    client = TestClient(create_app(deps), base_url="https://testserver")
+    assert client.get(f"/api/class-sets/{set_id}/file").status_code == 401
+    client.headers.update(basic(INSTRUCTOR, INSTRUCTOR_PASSWORD))
+    response = client.get(f"/api/class-sets/{set_id}/file")
+    assert response.status_code == 200 and response.content == b"%PDF-1.4 scan bytes"
+    assert response.headers["content-type"] == "application/pdf"
+    assert client.get("/api/class-sets/999/file").status_code == 404
+    assert session.query(AuditEntry).filter(AuditEntry.action == "view_class_set").count() == 1

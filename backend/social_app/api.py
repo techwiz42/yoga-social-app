@@ -21,7 +21,8 @@ from .class_sets import SearchError
 from .drafting import DraftRejected, MissingSetting, next_month
 from .media_server import build_router
 from .db import utcnow
-from .models import AuditEntry, InboxItem, Media, Post, Setting
+from .drive import GOOGLE_DOC_MIME
+from .models import AuditEntry, ClassSet, InboxItem, Media, Post, Setting
 from .posts import IllegalTransition
 
 
@@ -204,8 +205,33 @@ def create_app(deps: AppDeps) -> FastAPI:
             hits = deps.search(session, body.intention, body.n)
         except SearchError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+        for h in hits:
+            session.add(AuditEntry(actor=user.role, action="search_class_sets", target=f"class_set:{h.class_set_id}",
+                                   detail_json={"n": body.n}))
+        session.commit()
         return [{"id": h.class_set_id, "title": h.title, "reason": h.reason,
-                 "link": f"https://drive.google.com/open?id={h.drive_file_id}"} for h in hits]
+                 "link": f"/api/class-sets/{h.class_set_id}/file"} for h in hits]
+
+    @app.get("/api/class-sets/{class_set_id}/file")
+    def class_set_file(class_set_id: int, user: auth.User = Depends(get_user),
+                       session: Session = Depends(session_scope)):
+        """The class set itself, read from Drive by the app with its own access. The signed-in user is the one who
+        is checked, so no Drive account of the viewer's is needed."""
+        if deps.drive is None:
+            raise HTTPException(status_code=503, detail="Drive is not configured")
+        row = session.get(ClassSet, class_set_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="class set not found")
+        meta = deps.drive.describe(row.drive_file_id)
+        if meta["mimeType"] == GOOGLE_DOC_MIME:
+            content, media, filename = deps.drive.export_pdf(row.drive_file_id), "application/pdf", f"{row.title}.pdf"
+        else:
+            content, media, filename = deps.drive.download(row.drive_file_id), meta["mimeType"], meta["name"]
+        session.add(AuditEntry(actor=user.role, action="view_class_set", target=f"class_set:{row.id}"))
+        session.commit()
+        return Response(content=content, media_type=media,
+                        headers={"Content-Disposition": f'inline; filename="{filename}"',
+                                 "Cache-Control": "private, no-store"})
 
     @app.get("/api/inbox")
     def inbox(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):

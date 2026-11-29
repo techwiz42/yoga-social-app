@@ -27,6 +27,10 @@ class DriveClient(Protocol):
 
     def export_text(self, file_id: str) -> bytes: ...
 
+    def export_pdf(self, file_id: str) -> bytes: ...
+
+    def describe(self, file_id: str) -> dict: ...
+
 
 GOOGLE_DOC_MIME = "application/vnd.google-apps.document"
 
@@ -70,6 +74,12 @@ class GoogleDriveClient:
 
     def export_text(self, file_id: str) -> bytes:
         return self._fetch(self._service.files().export_media(fileId=file_id, mimeType="text/plain"))
+
+    def export_pdf(self, file_id: str) -> bytes:
+        return self._fetch(self._service.files().export_media(fileId=file_id, mimeType="application/pdf"))
+
+    def describe(self, file_id: str) -> dict:
+        return self._service.files().get(fileId=file_id, fields="name,mimeType").execute()
 
     @staticmethod
     def _fetch(request) -> bytes:
