@@ -20,6 +20,10 @@ class DriveFile:
     mime_type: str
 
 
+class DriveError(Exception):
+    pass
+
+
 class DriveClient(Protocol):
     def list_files(self, folder_id: str) -> list[DriveFile]: ...
 
@@ -85,12 +89,18 @@ class GoogleDriveClient:
     def _fetch(request) -> bytes:
         from googleapiclient.http import MediaIoBaseDownload
 
-        buffer = io.BytesIO()
-        downloader = MediaIoBaseDownload(buffer, request)
-        done = False
-        while not done:
-            _, done = downloader.next_chunk()
-        return buffer.getvalue()
+        last: Exception | None = None
+        for _attempt in range(3):
+            buffer = io.BytesIO()
+            try:
+                downloader = MediaIoBaseDownload(buffer, request)
+                done = False
+                while not done:
+                    _, done = downloader.next_chunk()
+                return buffer.getvalue()
+            except Exception as exc:
+                last = exc
+        raise DriveError(f"the file could not be downloaded from Drive: {last}") from last
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ from .class_sets import summarize_class_set, summarize_scanned_set, upsert_class
 from .scan_pages import ScanError, render_pdf_pages
 from .together import TogetherError
 from .documents import SUPPORTED_KINDS, extract_text, kind_for
-from .drive import GOOGLE_DOC_MIME, DriveClient, discover_photos
+from .drive import GOOGLE_DOC_MIME, DriveClient, DriveError, discover_photos
 from .models import ClassSet, InboxItem
 from .photos import score_unscored
 
@@ -58,7 +58,11 @@ def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str
         name = _document_name(item.name, item.mime_type)
         if name is None:
             continue
-        data = drive.export_text(item.file_id) if item.mime_type == GOOGLE_DOC_MIME else drive.download(item.file_id)
+        try:
+            data = drive.export_text(item.file_id) if item.mime_type == GOOGLE_DOC_MIME else drive.download(item.file_id)
+        except DriveError:
+            pending += 1
+            continue
         digest = hashlib.sha256(data).hexdigest()
         existing = session.scalar(select(ClassSet).where(ClassSet.drive_file_id == item.file_id))
         if existing is not None and existing.content_hash == digest:

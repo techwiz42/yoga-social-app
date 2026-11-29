@@ -1,4 +1,5 @@
 import io
+import pytest
 import json
 
 from PIL import Image
@@ -104,3 +105,35 @@ def test_a_scanned_set_with_no_text_goes_to_the_inbox_and_is_not_summarized(sess
     sync(session, drive, claude, PHOTOS, CLASSES)
     assert api.calls == []
     assert session.query(InboxItem).filter(InboxItem.kind == "unreadable_class_set").count() == 1
+
+
+def test_a_download_that_keeps_failing_is_skipped_for_the_next_pass(session, session_factory):
+    from social_app.drive import DriveError
+
+    class Flaky(FakeDrive):
+        def download(self, file_id):
+            raise DriveError("the file could not be downloaded from Drive: broken pipe")
+
+    drive = Flaky({PHOTOS: [], CLASSES: [DriveFile("c1", "flow.pdf", "application/pdf")]}, {})
+    claude, api = make_claude(session_factory, [])
+    report = sync(session, drive, claude, PHOTOS, CLASSES)
+    assert (report.class_sets_summarized, report.class_sets_pending) == (0, 1)
+    assert api.calls == []
+
+
+def test_the_download_retries_before_giving_up(monkeypatch):
+    import googleapiclient.http as http_module
+
+    from social_app.drive import DriveError, GoogleDriveClient
+
+    attempts = []
+
+    class FailingDownloader:
+        def __init__(self, buffer, request):
+            attempts.append(1)
+            raise OSError("broken pipe")
+
+    monkeypatch.setattr(http_module, "MediaIoBaseDownload", FailingDownloader)
+    with pytest.raises(DriveError):
+        GoogleDriveClient._fetch(object())
+    assert len(attempts) == 3
