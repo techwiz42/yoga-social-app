@@ -2,7 +2,7 @@
 
 ## 1. Data model and publishing state machine
 - [x] 1.1 Set up the backend project (Python 3.12, FastAPI, SQLAlchemy, Pydantic, APScheduler, Pillow) with pytest
-- [x] 1.2 Create tables `classes`, `media`, `posts`, `comments`, `settings`, `audit_log` with migrations
+- [ ] 1.2 Create tables `classes`, `media`, `posts`, `comments`, `settings`, `audit_log` with migrations (tables exist, created from the models at install; no migration tool yet)
 - [x] 1.3 Implement the post state machine with one transition table and tests for every allowed and refused transition
 - [x] 1.4 Implement the job lock so scheduled and manual runs never overlap, with tests
 
@@ -42,7 +42,7 @@
 - [ ] 6.7 Verify Google sign-in end to end with a real Google OAuth client and the two allowlisted accounts. Not done: no Google client is configured yet.
 
 ## 7. Deployment and documentation
-- [x] 7.1 Write `deploy/`: systemd unit, example Caddy block, install script, `.env.example` with names only
+- [x] 7.1 Write `deploy/`: systemd unit, example Caddy block, install script, `deploy/env.example` with names only
 - [x] 7.2 Write the README: local setup, Meta app creation, Google service account setup, where each secret goes, and what the owner must do by hand (Meta app review, Drive folder sharing)
 - [x] 7.3 Implement nightly backups with 14-day retention, with a test for the retention rule
 - [ ] 7.4 Check the memory footprint on a VM the same size as the target before go-live (a stand-in server measured about 72 MB RSS; the real VM check is still open)
