@@ -8,10 +8,12 @@ from sqlalchemy.orm import Session
 from .claude import BudgetExhausted, Claude
 from .class_sets import summarize_class_set, summarize_scanned_set, upsert_class_set
 from .scan_pages import ScanError, render_pdf_pages
+
+UNREADABLE_SETTING = "unreadable_class_sets"
 from .together import TogetherError
 from .documents import SUPPORTED_KINDS, extract_text, kind_for
 from .drive import GOOGLE_DOC_MIME, DriveClient, DriveError, discover_photos
-from .models import ClassSet, InboxItem
+from .models import ClassSet, InboxItem, Setting
 from .photos import score_unscored
 
 MIN_READABLE_CHARS = 20
@@ -32,6 +34,21 @@ def _document_name(name: str, mime: str) -> str | None:
     if any(name.lower().endswith(f".{kind}") for kind in SUPPORTED_KINDS):
         return name
     return None
+
+
+def _unreadable_seen(session: Session) -> dict[str, str]:
+    row = session.get(Setting, UNREADABLE_SETTING)
+    return dict(row.value_json) if row is not None else {}
+
+
+def _remember_unreadable(session: Session, drive_file_id: str, digest: str) -> None:
+    seen = _unreadable_seen(session)
+    seen[drive_file_id] = digest
+    row = session.get(Setting, UNREADABLE_SETTING)
+    if row is None:
+        session.add(Setting(key=UNREADABLE_SETTING, value_json=seen))
+    else:
+        row.value_json = seen
 
 
 def _flag_unreadable(session: Session, drive_file_id: str, name: str, reason: str | None = None) -> None:
@@ -68,6 +85,9 @@ def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str
         if existing is not None and existing.content_hash == digest:
             unchanged += 1
             continue
+        if _unreadable_seen(session).get(item.file_id) == digest:
+            unchanged += 1
+            continue
         if budget_spent:
             pending += 1
             continue
@@ -81,9 +101,11 @@ def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str
             elif name.lower().endswith(".pdf") and together is not None:
                 summary = summarize_scanned_set(together, item.file_id, render_pdf_pages(data))
             else:
+                _remember_unreadable(session, item.file_id, digest)
                 _flag_unreadable(session, item.file_id, name)
                 continue
         except ScanError as exc:
+            _remember_unreadable(session, item.file_id, digest)
             _flag_unreadable(session, item.file_id, name, reason=str(exc))
             continue
         except BudgetExhausted:
@@ -94,6 +116,7 @@ def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str
             pending += 1
             continue
         except (ValueError, ValidationError) as exc:
+            _remember_unreadable(session, item.file_id, digest)
             _flag_unreadable(session, item.file_id, name, reason=f"the summary could not be read: {exc}")
             continue
         upsert_class_set(session, item.file_id, digest, summary)

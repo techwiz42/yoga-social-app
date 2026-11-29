@@ -137,3 +137,23 @@ def test_the_download_retries_before_giving_up(monkeypatch):
     with pytest.raises(DriveError):
         GoogleDriveClient._fetch(object())
     assert len(attempts) == 3
+
+
+def test_an_unreadable_set_is_skipped_on_later_passes_until_its_content_changes(session, session_factory):
+    from datetime import datetime
+
+    from social_app.models import InboxItem
+
+    drive = FakeDrive({PHOTOS: [], CLASSES: [DriveFile("s1", "scan.pdf", "application/pdf")]},
+                      {"s1": b"%PDF-1.4 no text"})
+    claude, api = make_claude(session_factory, [])
+    sync(session, drive, claude, PHOTOS, CLASSES)
+    item = session.query(InboxItem).one()
+    item.resolved_at = datetime(2026, 11, 29, 22, 41)
+    session.commit()
+    second = sync(session, drive, claude, PHOTOS, CLASSES)
+    assert second.class_sets_pending == 0
+    assert session.query(InboxItem).filter(InboxItem.resolved_at.is_(None)).count() == 0
+    drive.contents["s1"] = b"%PDF-1.4 a different scan"
+    sync(session, drive, claude, PHOTOS, CLASSES)
+    assert session.query(InboxItem).filter(InboxItem.resolved_at.is_(None)).count() == 1
