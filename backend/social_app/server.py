@@ -1,0 +1,144 @@
+import os
+from collections.abc import Mapping
+
+import anthropic
+import httpx
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
+from sqlalchemy.orm import Session
+
+from . import auth
+from .api import AppDeps, Jobs, create_app
+from .claude import AnthropicMessages, Claude
+from .comments import run_triage
+from .config import Settings
+from .db import create_schema, make_engine, make_session_factory, utcnow
+from .drafting import draft_month, next_month
+from .drive import GoogleDriveClient
+from .meta import MetaClient
+from .models import Setting
+from .publishing import run_publishing
+from .review import auto_approve
+from .signed_urls import make_image_url_for
+from .token_check import load_token
+
+
+class GoogleIdTokenVerifier:
+    def __init__(self, client_id: str):
+        self._client_id = client_id
+        self._request = google_requests.Request()
+
+    def verify(self, id_token: str) -> dict:
+        return google_id_token.verify_oauth2_token(id_token, self._request, self._client_id)
+
+
+def _required(env: Mapping[str, str], name: str) -> str:
+    value = env.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} must be set")
+    return value
+
+
+def _paused(session: Session) -> bool:
+    row = session.get(Setting, "posting_paused")
+    return bool(row and row.value_json)
+
+
+def build_app(env: Mapping[str, str] | None = None):
+    """The production application, configured entirely from the environment. Missing required settings stop
+    the app from starting; nothing falls back to a default that could publish or sign someone in by mistake."""
+    e = os.environ if env is None else env
+    settings = Settings.from_env(e)
+    for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+                 "SESSION_SECRET", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET", "DRIVE_SERVICE_ACCOUNT_FILE",
+                 "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "REDIRECT_URI"):
+        _required(e, name)
+    if settings.token_key is None:
+        raise RuntimeError("TOKEN_ENC_KEY must be set")
+
+    engine = make_engine(e["DATABASE_PATH"])
+    create_schema(engine)
+    factory = make_session_factory(engine)
+
+    http = httpx.Client(timeout=30)
+    oauth = auth.GoogleOAuth(e["GOOGLE_CLIENT_ID"], e["GOOGLE_CLIENT_SECRET"], e["REDIRECT_URI"], http,
+                             GoogleIdTokenVerifier(e["GOOGLE_CLIENT_ID"]))
+    drive = GoogleDriveClient(e["DRIVE_SERVICE_ACCOUNT_FILE"])
+    claude = Claude(AnthropicMessages(anthropic.Anthropic(api_key=e["ANTHROPIC_API_KEY"])), factory,
+                    model=e["CLAUDE_MODEL"], daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
+    image_url_for = make_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
+
+    def run_draft(year: int, month: int):
+        with factory() as session:
+            return draft_month(session, claude, year, month)
+
+    def run_publish():
+        with factory() as session:
+            if settings.live_publishing:
+                if not (settings.meta_graph_version and settings.meta_ig_user_id and settings.meta_page_id):
+                    raise RuntimeError("live publishing needs META_GRAPH_VERSION, META_IG_USER_ID and META_PAGE_ID")
+                token = load_token(session, settings.token_key)
+                client = MetaClient(http, graph_version=settings.meta_graph_version, token=token,
+                                    ig_user_id=settings.meta_ig_user_id, page_id=settings.meta_page_id)
+                dry_run = False
+            else:
+                client = _NoPlatform()
+                dry_run = True
+            report = run_publishing(session, client, image_url_for, utcnow(), dry_run=dry_run)
+            return report.__dict__
+
+    def run_comments():
+        with factory() as session:
+            if not settings.live_publishing:
+                return {"skipped": "live publishing is off; comments are not fetched"}
+            token = load_token(session, settings.token_key)
+            client = MetaClient(http, graph_version=settings.meta_graph_version, token=token,
+                                ig_user_id=settings.meta_ig_user_id, page_id=settings.meta_page_id)
+            return run_triage(session, client, utcnow(), paused=_paused(session))
+
+    deps = AppDeps(
+        session_factory=factory,
+        codec=auth.SessionCodec(e["SESSION_SECRET"]),
+        oauth=oauth,
+        owner_email=e["OWNER_EMAIL"],
+        instructor_email=e["INSTRUCTOR_EMAIL"],
+        drive=drive,
+        image_url_secret=e["IMAGE_URL_SECRET"].encode(),
+        jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments),
+        clock=utcnow,
+    )
+    app = create_app(deps)
+    app.state.deps = deps
+    return app
+
+
+class _NoPlatform:
+    """Handed to the publisher in dry-run mode, which never calls it."""
+
+    def publish(self, platform, caption, image_url):
+        raise RuntimeError("dry-run must not call the platform")
+
+
+def make_app(env: Mapping[str, str] | None = None):
+    """The uvicorn entry point. Runs one process with the scheduled jobs; more than one worker would run every
+    job more than once."""
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    from .scheduling import PACIFIC, add_auto_approve_job, add_comments_job, add_drafting_job, add_publishing_job
+
+    app = build_app(env)
+    deps = app.state.deps
+    scheduler = BackgroundScheduler(timezone=PACIFIC)
+    add_drafting_job(scheduler, lambda: deps.jobs.draft(*next_month(utcnow().date())))
+    add_publishing_job(scheduler, deps.jobs.publish)
+    add_comments_job(scheduler, deps.jobs.comments)
+    add_auto_approve_job(scheduler, lambda: _auto_approve(deps.session_factory))
+    scheduler.start()
+    app.state.scheduler = scheduler
+    return app
+
+
+def _auto_approve(session_factory) -> None:
+    with session_factory() as session:
+        auto_approve(session, utcnow())
+

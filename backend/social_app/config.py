@@ -14,6 +14,11 @@ class Settings:
     token_key: bytes | None
     public_base_url: str | None
     image_url_secret: bytes | None
+    owner_email: str | None
+    instructor_email: str | None
+    google_client_id: str | None
+    google_client_secret: str | None
+    session_secret: str | None
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "Settings":
@@ -29,6 +34,11 @@ class Settings:
             token_key=_decode_key(raw_key) if raw_key else None,
             public_base_url=e.get("PUBLIC_BASE_URL") or None,
             image_url_secret=_secret(e.get("IMAGE_URL_SECRET")),
+            owner_email=e.get("OWNER_EMAIL") or None,
+            instructor_email=e.get("INSTRUCTOR_EMAIL") or None,
+            google_client_id=e.get("GOOGLE_CLIENT_ID") or None,
+            google_client_secret=e.get("GOOGLE_CLIENT_SECRET") or None,
+            session_secret=e.get("SESSION_SECRET") or None,
         )
 
 

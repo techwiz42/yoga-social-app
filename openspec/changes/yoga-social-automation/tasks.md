@@ -33,12 +33,13 @@
 - [x] 5.5 Build the live Meta comments client (list comments, post a reply) with endpoints confirmed from Meta's docs; tests use hand-written response shapes, to be confirmed on a Meta test account
 
 ## 6. Frontend
-- [ ] 6.1 Set up Vite + React + TypeScript with plain CSS
-- [ ] 6.2 Build the login page (Google sign-in) and session handling
-- [ ] 6.3 Build the review page (list and calendar, approve all, approve subset, edit, swap photo, skip)
-- [ ] 6.4 Build the inbox, settings (voice guide, banned terms, auto-approve delay, pause), and health pages
-- [ ] 6.5 Add Vitest tests for the state display helpers and calendar grouping
-- [ ] 6.6 Verify the golden path in a browser against the dry-run backend, including the pause toggle
+- [x] 6.1 Set up Vite + React + TypeScript with plain CSS
+- [x] 6.2 Build the login page (Google sign-in) and session handling
+- [x] 6.3 Build the review page (list and calendar, approve all, approve subset, edit, swap photo, skip)
+- [x] 6.4 Build the inbox, settings (voice guide, banned terms, auto-approve delay, pause), and health pages
+- [x] 6.5 Add Vitest tests for the state display helpers and calendar grouping
+- [x] 6.6 Verify the golden path in a browser against the dry-run backend, including the pause toggle (run with synthetic data and a test session cookie; see note)
+- [ ] 6.7 Verify Google sign-in end to end with a real Google OAuth client and the two allowlisted accounts. Not done: no Google client is configured yet.
 
 ## 7. Deployment and documentation
 - [ ] 7.1 Write `deploy/`: systemd unit, example Caddy block, install script, `.env.example` with names only

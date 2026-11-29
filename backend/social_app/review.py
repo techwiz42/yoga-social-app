@@ -1,0 +1,121 @@
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .content_safety import flag_reason, unsupported_times
+from .models import AuditEntry, ClassRecord, Media, Post, Setting
+from .posts import PostStatus, move
+
+DEFAULT_AUTO_APPROVE_DAYS = 7
+
+
+class ReviewError(Exception):
+    pass
+
+
+def auto_approve_days(session: Session) -> int:
+    row = session.get(Setting, "auto_approve_days")
+    return int(row.value_json) if row is not None else DEFAULT_AUTO_APPROVE_DAYS
+
+
+def caption_problem(session: Session, post: Post, caption: str) -> str | None:
+    reason = flag_reason(caption)
+    if reason is not None:
+        return reason
+    if post.source_refs.get("class_date"):
+        class_date = post.source_refs["class_date"]
+        allowed = {c.time for c in session.scalars(select(ClassRecord).where(ClassRecord.date == class_date)).all()
+                   if c.time}
+    else:
+        allowed = {c.time for c in session.scalars(select(ClassRecord)).all() if c.time}
+    unknown = unsupported_times(caption, allowed)
+    return f"states a time not in the class record: {', '.join(unknown)}" if unknown else None
+
+
+def _set(post: Post, target: PostStatus, reason: str | None = None) -> None:
+    post.status = move(post.status, target).value
+    if reason is not None:
+        post.flag_reason = reason
+
+
+def approve(session: Session, post: Post, actor: str) -> None:
+    if post.status == PostStatus.NEEDS_HUMAN.value:
+        raise ReviewError("this post is held for a human; resolve the reason before approving")
+    _set(post, PostStatus.APPROVED)
+    session.add(AuditEntry(actor=actor, action="approve", target=f"post:{post.id}"))
+    session.commit()
+
+
+def approve_month(session: Session, month: str, actor: str) -> int:
+    """Approve every draft of a batch in one step. Posts held for a human are left alone."""
+    drafts = session.scalars(select(Post).where(Post.status == PostStatus.DRAFT.value,
+                                                Post.source_refs["batch"].as_string() == month)).all()
+    for post in drafts:
+        _set(post, PostStatus.APPROVED)
+    session.add(AuditEntry(actor=actor, action="approve_month", target=f"month:{month}",
+                           detail_json={"count": len(drafts)}))
+    session.commit()
+    return len(drafts)
+
+
+def skip(session: Session, post: Post, actor: str) -> None:
+    _set(post, PostStatus.SKIPPED)
+    session.add(AuditEntry(actor=actor, action="skip", target=f"post:{post.id}"))
+    session.commit()
+
+
+def edit(session: Session, post: Post, caption: str, hashtags: list[str], actor: str) -> None:
+    if post.status not in (PostStatus.DRAFT.value, PostStatus.APPROVED.value, PostStatus.NEEDS_HUMAN.value):
+        raise ReviewError(f"a {post.status} post cannot be edited")
+    problem = caption_problem(session, post, caption)
+    post.caption = caption
+    post.hashtags = list(hashtags)
+    if problem is not None:
+        post.status = move(post.status, PostStatus.NEEDS_HUMAN).value
+        post.flag_reason = problem
+    elif post.status == PostStatus.NEEDS_HUMAN.value:
+        post.status = move(post.status, PostStatus.DRAFT).value
+        post.flag_reason = None
+    elif post.status == PostStatus.APPROVED.value:
+        post.status = move(post.status, PostStatus.DRAFT).value
+    session.add(AuditEntry(actor=actor, action="edit", target=f"post:{post.id}",
+                           detail_json={"reheld": problem is not None}))
+    session.commit()
+
+
+def swap_media(session: Session, post: Post, media_ids: list[int], actor: str) -> None:
+    if not media_ids:
+        raise ReviewError("a post needs at least one photo")
+    for media_id in media_ids:
+        media = session.get(Media, media_id)
+        if media is None:
+            raise ReviewError(f"photo {media_id} does not exist")
+        if media.score is None:
+            raise ReviewError(f"photo {media_id} has not been scored yet")
+    post.media_ids = list(media_ids)
+    if post.status == PostStatus.APPROVED.value:
+        _set(post, PostStatus.DRAFT)
+    session.add(AuditEntry(actor=actor, action="swap_media", target=f"post:{post.id}",
+                           detail_json={"media_ids": list(media_ids)}))
+    session.commit()
+
+
+def set_release(session: Session, media: Media, released: bool, actor: str) -> None:
+    media.has_release = released
+    session.add(AuditEntry(actor=actor, action="set_release", target=f"media:{media.id}",
+                           detail_json={"released": released}))
+    session.commit()
+
+
+def auto_approve(session: Session, now: datetime) -> int:
+    """Unflagged drafts the instructor has not acted on for the configured number of days become approved.
+    Posts held for a human never do."""
+    cutoff = now - timedelta(days=auto_approve_days(session))
+    stale = session.scalars(select(Post).where(Post.status == PostStatus.DRAFT.value, Post.updated_at <= cutoff)).all()
+    for post in stale:
+        _set(post, PostStatus.APPROVED)
+        session.add(AuditEntry(actor="system", action="auto_approve", target=f"post:{post.id}"))
+    session.commit()
+    return len(stale)
+

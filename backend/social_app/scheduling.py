@@ -9,6 +9,7 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 DRAFTING_JOB_ID = "drafting"
 PUBLISHING_JOB_ID = "publishing"
 COMMENTS_JOB_ID = "comments"
+AUTO_APPROVE_JOB_ID = "auto_approve"
 
 
 def add_drafting_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
@@ -25,3 +26,9 @@ def add_publishing_job(scheduler: BaseScheduler, run: Callable[[], None]) -> Non
 def add_comments_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
     """Fetch and triage comments every two hours."""
     scheduler.add_job(run, IntervalTrigger(hours=2, timezone=PACIFIC), id=COMMENTS_JOB_ID, replace_existing=True)
+
+
+def add_auto_approve_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
+    """Approve unreviewed drafts past the delay, once a day at 06:00 Pacific."""
+    scheduler.add_job(run, CronTrigger(hour=6, minute=0, timezone=PACIFIC), id=AUTO_APPROVE_JOB_ID,
+                      replace_existing=True)

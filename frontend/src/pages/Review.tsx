@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, type MediaItem, type Post, type Role } from "../api";
+import { errorText, Notice } from "../components";
+import {
+  canApprove,
+  canEdit,
+  canSkip,
+  currentMonthKey,
+  formatHashtags,
+  groupByDay,
+  localTime,
+  parseHashtags,
+  STATUS_LABEL,
+} from "../lib/posts";
+
+function monthOptions(now: Date): string[] {
+  const [year, month] = currentMonthKey(now).split("-").map(Number);
+  const next = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+  return [currentMonthKey(now), next];
+}
+
+function monthLabel(key: string): string {
+  const [year, month] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+export function Review({ role }: { role: Role }) {
+  const months = useMemo(() => monthOptions(new Date()), []);
+  const [month, setMonth] = useState(months[0]);
+  const [chosen, setChosen] = useState(false);
+  const [posts, setPosts] = useState<Post[] | null>(null);
+  const [media, setMedia] = useState<MediaItem[]>([]);
+  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [loadedPosts, loadedMedia] = await Promise.all([api.posts(month), api.media()]);
+      setPosts(loadedPosts);
+      setMedia(loadedMedia);
+    } catch (e) {
+      setMessage({ tone: "error", text: errorText(e) });
+    }
+  }, [month]);
+
+  useEffect(() => {
+    if (chosen) return;
+    let cancelled = false;
+    (async () => {
+      for (const candidate of months) {
+        const found = await api.posts(candidate).catch(() => []);
+        if (found.length > 0) {
+          if (!cancelled) setMonth(candidate);
+          break;
+        }
+      }
+      if (!cancelled) setChosen(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [chosen, months]);
+
+  useEffect(() => {
+    if (chosen) void load();
+  }, [chosen, load]);
+
+  async function act(action: () => Promise<unknown>, done: string) {
+    try {
+      await action();
+      setMessage({ tone: "info", text: done });
+      await load();
+    } catch (e) {
+      setMessage({ tone: "error", text: errorText(e) });
+    }
+  }
+
+  if (posts === null) return <p>Loading…</p>;
+  const waiting = posts.filter((p) => p.status === "draft").length;
+  const groups = groupByDay(posts);
+
+  return (
+    <section>
+      <div className="toolbar">
+        <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+          {months.map((m) => (
+            <option key={m} value={m}>{monthLabel(m)}</option>
+          ))}
+        </select>
+        <button
+          className="primary"
+          disabled={waiting === 0}
+          onClick={() => act(() => api.approveMonth(month), `Approved ${waiting} posts.`)}
+        >
+          Approve all {waiting} waiting
+        </button>
+      </div>
+      {message && <Notice tone={message.tone}>{message.text}</Notice>}
+      {posts.length === 0 && <p className="muted">No posts for this month yet.</p>}
+      {groups.map((group) => (
+        <div key={group.day} className="day">
+          <h3>{group.day === "Unscheduled" ? group.day : new Date(`${group.day}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</h3>
+          {group.posts.map((post) => (
+            <PostCard
+              key={post.id}
+              post={post}
+              role={role}
+              media={media}
+              onAction={act}
+            />
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+interface CardProps {
+  post: Post;
+  role: Role;
+  media: MediaItem[];
+  onAction: (action: () => Promise<unknown>, done: string) => Promise<void>;
+}
+
+function PostCard({ post, role, media, onAction }: CardProps) {
+  const [editing, setEditing] = useState(false);
+  const [caption, setCaption] = useState(post.caption);
+  const [tags, setTags] = useState(formatHashtags(post.hashtags));
+  const [swapping, setSwapping] = useState(false);
+  const [photo, setPhoto] = useState<number | null>(null);
+
+  const scored = media.filter((m) => m.score !== null);
+  const photos = post.media_ids.map((id) => media.find((m) => m.id === id)).filter((m): m is MediaItem => m !== undefined);
+
+  return (
+    <article className={`card status-${post.status}`}>
+      <header className="card-head">
+        <span className="time">{post.scheduled_at ? localTime(post.scheduled_at) : "No time"}</span>
+        <span className="platforms">{post.platforms.join(" + ")}</span>
+        <span className={`badge ${post.status}`}>{STATUS_LABEL[post.status]}</span>
+      </header>
+      {post.flag_reason && <p className="flag">Held: {post.flag_reason}</p>}
+      {post.error && <p className="flag">Publish error: {post.error}</p>}
+
+      {editing ? (
+        <div className="editor">
+          <textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Caption" />
+          <input value={tags} onChange={(e) => setTags(e.target.value)} aria-label="Hashtags" />
+          <div className="actions">
+            <button
+              className="primary"
+              onClick={async () => {
+                await onAction(() => api.editPost(post.id, caption, parseHashtags(tags)), "Caption saved.");
+                setEditing(false);
+              }}
+            >
+              Save caption
+            </button>
+            <button onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <p className="caption">{post.caption}</p>
+      )}
+      {!editing && post.hashtags.length > 0 && <p className="tags">{formatHashtags(post.hashtags)}</p>}
+
+      <div className="photos">
+        {photos.map((m) => (
+          <span key={m.id} className="photo">
+            Photo {m.id}
+            {m.people_present && !m.has_release && <em> · people, no release</em>}
+            {m.people_present && !m.has_release && role === "instructor" && (
+              <button onClick={() => onAction(() => api.setRelease(m.id, true), "Marked as released.")}>
+                Mark released
+              </button>
+            )}
+          </span>
+        ))}
+      </div>
+
+      {swapping && (
+        <div className="swap">
+          <select value={photo ?? ""} onChange={(e) => setPhoto(Number(e.target.value))} aria-label="Photo">
+            <option value="">Choose a photo</option>
+            {scored.map((m) => (
+              <option key={m.id} value={m.id}>Photo {m.id} (score {m.score})</option>
+            ))}
+          </select>
+          <button
+            disabled={photo === null}
+            onClick={async () => {
+              if (photo === null) return;
+              await onAction(() => api.swapMedia(post.id, [photo]), "Photo swapped.");
+              setSwapping(false);
+            }}
+          >
+            Use this photo
+          </button>
+          <button onClick={() => setSwapping(false)}>Cancel</button>
+        </div>
+      )}
+
+      <footer className="actions">
+        {canApprove(post.status) && (
+          <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>
+        )}
+        {canEdit(post.status) && !editing && <button onClick={() => setEditing(true)}>Edit</button>}
+        {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}
+        {canSkip(post.status) && <button onClick={() => onAction(() => api.skip(post.id), "Skipped.")}>Skip</button>}
+      </footer>
+    </article>
+  );
+}

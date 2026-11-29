@@ -1,0 +1,103 @@
+export type Role = "owner" | "instructor";
+
+export interface Me {
+  email: string;
+  role: Role;
+  posting_paused: boolean;
+}
+
+export interface Post {
+  id: number;
+  status: PostStatus;
+  platforms: string[];
+  scheduled_at: string | null;
+  caption: string;
+  hashtags: string[];
+  media_ids: number[];
+  flag_reason: string | null;
+  batch: string | null;
+  post_type: string | null;
+  class_date: string | null;
+  error: string | null;
+}
+
+export type PostStatus = "draft" | "approved" | "skipped" | "scheduled" | "published" | "failed" | "needs_human";
+
+export interface InboxItem {
+  id: number;
+  kind: string;
+  source_ref: string;
+  detail: string;
+  created_at: string;
+}
+
+export interface MediaItem {
+  id: number;
+  score: number | null;
+  people_present: boolean;
+  has_release: boolean;
+  notes: string | null;
+}
+
+export interface Settings {
+  voice_guide: string;
+  posting_paused: boolean;
+  auto_approve_days: number;
+}
+
+export interface Health {
+  posting_paused: boolean;
+  last_publish_run: string | null;
+  open_inbox_items: number;
+  claude_tokens_today: number;
+  errors_last_24h: number;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      const data = await response.json();
+      detail = typeof data.detail === "string" ? data.detail : detail;
+    } catch {
+      // keep the status text
+    }
+    throw new ApiError(response.status, detail);
+  }
+  return (await response.json()) as T;
+}
+
+export const api = {
+  me: () => request<Me>("GET", "/api/me"),
+  posts: (month: string) => request<Post[]>("GET", `/api/posts?month=${encodeURIComponent(month)}`),
+  approve: (id: number) => request<Post>("POST", `/api/posts/${id}/approve`),
+  skip: (id: number) => request<Post>("POST", `/api/posts/${id}/skip`),
+  editPost: (id: number, caption: string, hashtags: string[]) =>
+    request<Post>("PATCH", `/api/posts/${id}`, { caption, hashtags }),
+  approveMonth: (month: string) => request<{ approved: number }>("POST", "/api/posts/approve-month", { month }),
+  swapMedia: (id: number, mediaIds: number[]) => request<Post>("PUT", `/api/posts/${id}/media`, { media_ids: mediaIds }),
+  media: () => request<MediaItem[]>("GET", "/api/media"),
+  setRelease: (id: number, released: boolean) =>
+    request<{ id: number; has_release: boolean }>("POST", `/api/media/${id}/release`, { released }),
+  inbox: () => request<InboxItem[]>("GET", "/api/inbox"),
+  resolve: (id: number) => request<{ id: number }>("POST", `/api/inbox/${id}/resolve`),
+  settings: () => request<Settings>("GET", "/api/settings"),
+  saveSettings: (body: Partial<Settings>) => request<Settings>("PUT", "/api/settings", body),
+  health: () => request<Health>("GET", "/api/health"),
+  runDraft: () => request<{ batch: string; created: number; flagged: number; already_drafted: boolean }>("POST", "/api/jobs/draft", {}),
+  runPublish: () => request<unknown>("POST", "/api/jobs/publish"),
+  runComments: () => request<unknown>("POST", "/api/jobs/comments"),
+  signOut: () => fetch("/auth/logout", { method: "POST", credentials: "same-origin" }),
+};
