@@ -41,7 +41,7 @@ def build_app(env: Mapping[str, str] | None = None):
     e = os.environ if env is None else env
     settings = Settings.from_env(e)
     for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH",
-                 "INSTRUCTOR_PASSWORD_HASH", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET", "DRIVE_SERVICE_ACCOUNT_FILE",
+                 "INSTRUCTOR_PASSWORD_HASH", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET",
                  "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR"):
         _required(e, name)
     if settings.token_key is None:
@@ -53,7 +53,7 @@ def build_app(env: Mapping[str, str] | None = None):
 
     http = httpx.Client(timeout=30)
     basic = auth.BasicAuth(e["OWNER_EMAIL"], e["OWNER_PASSWORD_HASH"], e["INSTRUCTOR_EMAIL"], e["INSTRUCTOR_PASSWORD_HASH"])
-    drive = GoogleDriveClient(e["DRIVE_SERVICE_ACCOUNT_FILE"])
+    drive = GoogleDriveClient(e.get("DRIVE_SERVICE_ACCOUNT_FILE") or None)
     claude = Claude(AnthropicMessages(anthropic.Anthropic(api_key=e["ANTHROPIC_API_KEY"])), factory,
                     model=e["CLAUDE_MODEL"], daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
     image_url_for = make_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)

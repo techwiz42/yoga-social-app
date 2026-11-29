@@ -27,15 +27,22 @@ class DriveClient(Protocol):
 
 
 class GoogleDriveClient:
-    """Read-only Drive access through a service account. The service account is granted access to the
-    photo folder only, and this client requests the drive.readonly scope and nothing broader."""
+    """Read-only Drive access. With a key file, it uses that service account; without one, it uses the identity the
+    VM runs as. Either way the identity needs access only to the folders shared with it, and this client requests
+    the drive.readonly scope and nothing broader."""
 
-    def __init__(self, service_account_file: str):
-        from google.oauth2 import service_account
+    def __init__(self, service_account_file: str | None):
         from googleapiclient.discovery import build
 
-        credentials = service_account.Credentials.from_service_account_file(
-            service_account_file, scopes=[READONLY_SCOPE])
+        if service_account_file:
+            from google.oauth2 import service_account
+
+            credentials = service_account.Credentials.from_service_account_file(
+                service_account_file, scopes=[READONLY_SCOPE])
+        else:
+            import google.auth
+
+            credentials, _ = google.auth.default(scopes=[READONLY_SCOPE])
         self._service = build("drive", "v3", credentials=credentials, cache_discovery=False)
 
     def list_files(self, folder_id: str) -> list[DriveFile]:
