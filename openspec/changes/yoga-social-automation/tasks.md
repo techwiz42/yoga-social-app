@@ -26,10 +26,11 @@
 - [ ] 4.5 Serve approved crops at unguessable, expiring HTTPS URLs so Instagram can fetch them. Serve only released or people-free photos. Required before any live Instagram publish.
 
 ## 5. Comments and safety
-- [ ] 5.1 Implement the content-safety module with one test per rule (flagged and allowed cases)
-- [ ] 5.2 Implement comment fetch and three-way classification, with tests for each category and the banned-term override
-- [ ] 5.3 Implement template replies with the three-per-hour limit, with tests
-- [ ] 5.4 Implement the two-hourly comment job and the inbox entries for needs-human items, with tests
+- [x] 5.1 Implement the content-safety module with one test per rule (flagged and allowed cases)
+- [x] 5.2 Implement comment fetch and three-way classification, with tests for each category and the banned-term override
+- [x] 5.3 Implement template replies with the three-per-hour limit, with tests
+- [x] 5.4 Implement the two-hourly comment job and the inbox entries for needs-human items, with tests
+- [ ] 5.5 Build the live Meta comments client (list comments on a post, post a reply). Confirm its endpoints against Meta's docs first; not done yet, so the job runs on a fake client only.
 
 ## 6. Frontend
 - [ ] 6.1 Set up Vite + React + TypeScript with plain CSS

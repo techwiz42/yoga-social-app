@@ -4,7 +4,7 @@ from datetime import timedelta
 from social_app import job_lock
 from social_app.db import utcnow
 from social_app.meta import MetaError
-from social_app.models import AuditEntry, InboxItem, Post, Setting
+from social_app.models import AuditEntry, InboxItem, Media, Post, Setting
 from social_app.publishing import run_publishing
 
 
@@ -24,7 +24,16 @@ def image_url(media_id):
     return f"https://images.test/{media_id}.jpg"
 
 
+def ensure_media(session, media_id, **kwargs):
+    if session.get(Media, media_id) is None:
+        session.add(Media(id=media_id, drive_file_id=f"file-{media_id}", sha256=f"{media_id:064d}",
+                          width=1, height=1, **kwargs))
+        session.commit()
+
+
 def add_post(session, *, status="approved", platforms=("instagram",), at=None, media_ids=(1,), caption="Hello."):
+    for media_id in media_ids:
+        ensure_media(session, media_id)
     post = Post(status=status, platforms=list(platforms), scheduled_at=at or utcnow() - timedelta(minutes=5),
                 caption=caption, hashtags=[], media_ids=list(media_ids))
     session.add(post)
@@ -154,3 +163,22 @@ def test_a_meta_error_message_is_kept_on_the_post(session):
     run_publishing(session, FakePublisher(failing={"instagram"}), image_url, utcnow(), dry_run=False)
     session.refresh(post)
     assert "instagram refused" in post.error
+
+
+def test_a_photo_with_people_and_no_release_is_never_published(session):
+    ensure_media(session, 7, people_present=True, has_release=False)
+    post = add_post(session, media_ids=(7,))
+    publisher = FakePublisher()
+    run_publishing(session, publisher, image_url, utcnow(), dry_run=False)
+    session.refresh(post)
+    assert publisher.calls == []
+    assert post.status == "needs_human" and "release" in post.flag_reason
+
+
+def test_a_photo_with_people_and_a_release_is_published(session):
+    ensure_media(session, 8, people_present=True, has_release=True)
+    post = add_post(session, media_ids=(8,))
+    run_publishing(session, FakePublisher(), image_url, utcnow(), dry_run=False)
+    session.refresh(post)
+    assert post.status == "published"
+

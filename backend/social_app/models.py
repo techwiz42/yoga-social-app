@@ -63,6 +63,7 @@ class Comment(Base):
     category: Mapped[str | None] = mapped_column(String(20), nullable=True)
     reply_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     reply_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

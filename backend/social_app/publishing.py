@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from . import job_lock
 from .meta import MetaError
-from .models import AuditEntry, InboxItem, Post, Setting
+from .content_safety import release_problem
+from .models import AuditEntry, InboxItem, Media, Post, Setting
 from .posts import PostStatus, move
 
 PER_PLATFORM_HOURLY_LIMIT = 1
@@ -86,6 +87,16 @@ def run_publishing(
                 post.status = move(post.status, PostStatus.NEEDS_HUMAN).value
                 post.flag_reason = "no media attached"
                 _alert(session, post, "no media attached")
+                session.commit()
+                continue
+
+            media = session.get(Media, post.media_ids[0])
+            problem = None if media is None else release_problem(media.people_present, media.has_release)
+            if media is None or problem:
+                reason = f"media {post.media_ids[0]} cannot be published: {problem or 'not found'}"
+                post.status = move(post.status, PostStatus.NEEDS_HUMAN).value
+                post.flag_reason = reason
+                _alert(session, post, reason)
                 session.commit()
                 continue
 

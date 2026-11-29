@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from . import job_lock, prompts
 from .claude import Claude
-from .content_safety import flag_reason
+from .content_safety import flag_reason, times_in, unsupported_times
 from .models import AuditEntry, ClassRecord, Media, Post, Setting
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -132,9 +132,25 @@ def draft_month(session: Session, claude: Claude, year: int, month: int) -> Draf
         if problems:
             raise DraftRejected("; ".join(problems))
 
+        times_by_date: dict[str, set[str]] = {}
+        all_times: set[str] = set()
+        for c in session.scalars(select(ClassRecord)).all():
+            if c.time is None:
+                continue
+            times_by_date.setdefault(c.date, set()).add(c.time)
+            all_times.add(c.time)
+
         flagged = 0
         for item in batch.posts:
-            reason = flag_reason(item.caption)
+            try:
+                reason = flag_reason(item.caption)
+                if reason is None:
+                    allowed = times_by_date.get(item.class_date.isoformat(), set()) if item.class_date else all_times
+                    unknown = unsupported_times(item.caption, allowed)
+                    if unknown:
+                        reason = f"states a time not in the class record: {', '.join(unknown)}"
+            except Exception as exc:
+                reason = f"safety check could not run: {exc}"
             status = "needs_human" if reason else "draft"
             flagged += bool(reason)
             session.add(Post(

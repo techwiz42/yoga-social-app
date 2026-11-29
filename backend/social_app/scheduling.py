@@ -8,6 +8,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 PACIFIC = ZoneInfo("America/Los_Angeles")
 DRAFTING_JOB_ID = "drafting"
 PUBLISHING_JOB_ID = "publishing"
+COMMENTS_JOB_ID = "comments"
 
 
 def add_drafting_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
@@ -19,3 +20,8 @@ def add_drafting_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
 def add_publishing_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
     """Publish due posts every hour. Skipped while posting is paused."""
     scheduler.add_job(run, IntervalTrigger(hours=1, timezone=PACIFIC), id=PUBLISHING_JOB_ID, replace_existing=True)
+
+
+def add_comments_job(scheduler: BaseScheduler, run: Callable[[], None]) -> None:
+    """Fetch and triage comments every two hours."""
+    scheduler.add_job(run, IntervalTrigger(hours=2, timezone=PACIFIC), id=COMMENTS_JOB_ID, replace_existing=True)
