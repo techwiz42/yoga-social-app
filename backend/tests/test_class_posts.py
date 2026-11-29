@@ -58,7 +58,7 @@ def test_a_health_claim_is_held_for_a_human(session, session_factory):
 def test_a_photo_with_people_and_no_release_is_refused_before_any_model_call(session, session_factory):
     set_id = seed(session, people=True, released=False)
     claude, api = make_claude(session_factory, [])
-    with pytest.raises(ClassPostError, match="release"):
+    with pytest.raises(ClassPostError, match="asked not to appear"):
         compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
     assert api.calls == []
 

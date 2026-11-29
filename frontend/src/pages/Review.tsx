@@ -125,7 +125,7 @@ export function Thumbnail({ id, alt }: { id: number; alt: string }) {
   return <img className="thumb" src={`/api/media/${id}/thumbnail`} alt={alt} loading="lazy" />;
 }
 
-function PostCard({ post, role, media, onAction }: CardProps) {
+function PostCard({ post, media, onAction }: CardProps) {
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState(post.caption);
   const [tags, setTags] = useState(formatHashtags(post.hashtags));

@@ -172,7 +172,7 @@ def test_a_photo_with_people_and_no_release_is_never_published(session):
     run_publishing(session, publisher, image_url, utcnow(), dry_run=False)
     session.refresh(post)
     assert publisher.calls == []
-    assert post.status == "needs_human" and "release" in post.flag_reason
+    assert post.status == "needs_human" and "asked not to appear" in post.flag_reason
 
 
 def test_a_photo_with_people_and_a_release_is_published(session):
