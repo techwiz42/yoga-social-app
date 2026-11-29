@@ -14,11 +14,15 @@ MAX_IMAGES = 12
 MAX_EXAMPLES = 20
 
 
-def _json_object(text: str) -> dict:
+def _json_object(text: str, fallback_key: str) -> dict:
+    """The model's description. If it answers in prose instead of JSON, the prose is kept as the description."""
     start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("the model reply contained no JSON object")
-    return json.loads(text[start:end + 1])
+    if start >= 0 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            pass
+    return {fallback_key: text.strip()}
 
 
 def learn_style(session: Session, http: httpx.Client, claude: Claude, together, posts: list[dict],
@@ -33,7 +37,7 @@ def learn_style(session: Session, http: httpx.Client, claude: Claude, together, 
         reply = claude.complete(prompt="learn_tone", prompt_version=version, system=system,
                                 content=[{"type": "text", "text": text}], max_tokens=800,
                                 refs={"captions": min(len(captioned), 40)})
-        voice = _json_object(reply.text)
+        voice = {"voice": "", "favourite_phrases": [], **_json_object(reply.text, "voice")}
 
     images: list[tuple[bytes, str]] = []
     for post in posts:
@@ -52,7 +56,7 @@ def learn_style(session: Session, http: httpx.Client, claude: Claude, together, 
         content += [image_part(data, mime) for data, mime in images]
         reply = together.complete(prompt="learn_images", prompt_version=version, system=system, content=content,
                                   max_tokens=800, refs={"images": len(images)})
-        look = _json_object(reply.text)
+        look = {"style": "", "typography": "", "prefers": [], "avoids": [], **_json_object(reply.text, "style")}
 
     learned = {"voice": voice.get("voice", ""), "favourite_phrases": voice.get("favourite_phrases", []),
                "look": look.get("style", ""), "typography": look.get("typography", ""),

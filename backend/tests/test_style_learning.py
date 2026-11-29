@@ -95,3 +95,11 @@ def test_drafting_receives_the_learned_style(session, session_factory):
     session.commit()
     payload, _, _ = _payload(session, 2026, 12)
     assert "Plain and kind." in payload["learned_style"]
+
+
+def test_a_prose_answer_from_the_model_is_kept_as_the_description(session, session_factory):
+    claude, _ = make_claude(session_factory, [text_reply("Warm, short sentences that invite people to come along.")])
+    together = FakeTogether("{}")
+    posts = [{"id": "1", "caption": "hello", "media_type": "VIDEO", "media_url": None}]
+    learned = learn_style(session, httpx.Client(), claude, together, posts, NOW)
+    assert learned["voice"] == "Warm, short sentences that invite people to come along."
