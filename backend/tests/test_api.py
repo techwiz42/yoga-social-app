@@ -24,10 +24,15 @@ OWNER_PASSWORD = "owner-password-123"
 INSTRUCTOR_PASSWORD = "instructor-password-456"
 
 
-def basic(email, password):
-    import base64
-    return {"Authorization": "Basic " + base64.b64encode(f"{email}:{password}".encode()).decode(),
-            auth.CLIENT_HEADER: "1"}
+SESSION_SECRET = "s" * 40
+ROLE_OF = {OWNER: "owner", INSTRUCTOR: "instructor"}
+
+
+def basic(email, password=None):
+    """A signed-in session for the account, as the login route would set it. The password is not checked here;
+    the login tests check it."""
+    token = auth.SessionCodec(SESSION_SECRET).issue(auth.User(email, ROLE_OF.get(email, "user")), NOW)
+    return {"Cookie": f"{auth.SESSION_COOKIE}={token}", auth.CLIENT_HEADER: "1"}
 
 
 class DriveStub:
@@ -50,8 +55,9 @@ def make_client(session_factory, *, draft_result=None, draft_error=None):
 
     deps = AppDeps(
         session_factory=session_factory,
-        basic=auth.BasicAuth(OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR,
-                             auth.hash_password(INSTRUCTOR_PASSWORD)),
+        accounts=auth.Accounts(OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR,
+                               auth.hash_password(INSTRUCTOR_PASSWORD)),
+        codec=auth.SessionCodec(SESSION_SECRET),
         drive=DriveStub(),
         image_url_secret=IMAGE_SECRET,
         jobs=Jobs(draft=draft, publish=lambda: {"published": 0}, comments=lambda: {"new": 0}),
@@ -95,37 +101,67 @@ def add_media(session, media_id=1, **kwargs):
         session.commit()
 
 
-# ---- sign-in (HTTP Basic) ----------------------------------------------------------------------------------
+# ---- sign-in (login form and session cookie) ----------------------------------------------------------
 
-def test_the_owner_is_recognised_with_the_correct_password(owner_client):
-    assert owner_client.get("/api/me").json()["role"] == "owner"
-
-
-def test_the_instructor_is_recognised_with_the_correct_password(instructor_client):
-    assert instructor_client.get("/api/me").json()["role"] == "instructor"
+def login(client, email, password):
+    return client.post("/api/login", json={"email": email, "password": password}, headers={auth.CLIENT_HEADER: "1"})
 
 
-def test_a_wrong_password_is_refused_with_a_browser_prompt(session_factory):
+def test_the_owner_signs_in_and_gets_a_secure_http_only_strict_cookie(session_factory):
     client = make_client(session_factory)
-    client.headers.update(basic(OWNER, "guess-guess-guess"))
-    response = client.get("/api/me")
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Basic")
+    response = login(client, OWNER, OWNER_PASSWORD)
+    assert response.status_code == 200 and response.json()["role"] == "owner"
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "secure" in cookie and "samesite=strict" in cookie
+    assert client.get("/api/me").status_code == 200
+
+
+def test_the_instructor_signs_in_with_the_instructor_role(session_factory):
+    client = make_client(session_factory)
+    assert login(client, INSTRUCTOR, INSTRUCTOR_PASSWORD).json()["role"] == "instructor"
+
+
+def test_a_wrong_password_is_refused_and_signs_nobody_in(session_factory):
+    client = make_client(session_factory)
+    assert login(client, OWNER, "guess-guess-guess").status_code == 401
+    assert client.get("/api/me").status_code == 401
+
+
+def test_the_password_for_one_account_does_not_open_the_other(session_factory):
+    client = make_client(session_factory)
+    assert login(client, INSTRUCTOR, OWNER_PASSWORD).status_code == 401
 
 
 def test_an_account_that_is_not_one_of_the_two_is_refused(session_factory):
     client = make_client(session_factory)
-    client.headers.update(basic(STRANGER, OWNER_PASSWORD))
-    assert client.get("/api/me").status_code == 401
+    assert login(client, STRANGER, OWNER_PASSWORD).status_code == 401
 
 
-def test_the_password_is_not_accepted_for_the_other_account(session_factory):
+def test_logout_clears_the_cookie_and_the_session_stops_working(session_factory):
     client = make_client(session_factory)
-    client.headers.update(basic(INSTRUCTOR, OWNER_PASSWORD))
+    login(client, OWNER, OWNER_PASSWORD)
+    response = client.post("/api/logout", headers={auth.CLIENT_HEADER: "1"})
+    assert response.status_code == 200
+    assert "session=\"\"" in response.headers["set-cookie"] or "Max-Age=0" in response.headers["set-cookie"]
+    client.cookies.clear()
     assert client.get("/api/me").status_code == 401
 
 
-def test_every_api_route_requires_credentials(session_factory):
+def test_a_session_expires_after_twelve_hours(monkeypatch):
+    codec = auth.SessionCodec(SESSION_SECRET)
+    token = codec.issue(auth.User(OWNER, "owner"), NOW)
+    assert codec.read(token) is not None
+    monkeypatch.setattr(auth, "SESSION_LIFETIME_SECONDS", -1)
+    assert codec.read(token) is None
+
+
+def test_a_tampered_session_is_refused():
+    codec = auth.SessionCodec(SESSION_SECRET)
+    token = codec.issue(auth.User(OWNER, "owner"), NOW)
+    assert codec.read(token[:-2] + "xx") is None
+
+
+def test_every_api_route_requires_a_session(session_factory):
     client = make_client(session_factory)
     for path in ["/api/me", "/api/posts?month=2026-12", "/api/inbox", "/api/settings", "/api/media"]:
         assert client.get(path).status_code == 401, path
@@ -133,7 +169,7 @@ def test_every_api_route_requires_credentials(session_factory):
 
 def test_a_state_changing_request_without_the_client_header_is_refused(session_factory, session):
     client = make_client(session_factory)
-    client.headers.update(basic(OWNER, OWNER_PASSWORD))
+    client.headers.update(basic(OWNER))
     client.headers.pop(auth.CLIENT_HEADER, None)
     post = add_post(session)
     assert client.post(f"/api/posts/{post.id}/approve").status_code == 403
@@ -350,14 +386,15 @@ def test_the_built_frontend_is_served_and_the_api_is_not_shadowed(session_factor
     (dist / "index.html").write_text("<!doctype html><title>app</title>")
     (dist / "assets" / "app.js").write_text("console.log(1)")
     deps = AppDeps(session_factory=session_factory,
-                   basic=auth.BasicAuth(OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR,
-                                        auth.hash_password(INSTRUCTOR_PASSWORD)),
+                   accounts=auth.Accounts(OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR,
+                                          auth.hash_password(INSTRUCTOR_PASSWORD)),
+                   codec=auth.SessionCodec(SESSION_SECRET),
                    drive=DriveStub(),
                    image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
                    clock=lambda: NOW, frontend_dir=dist)
     served = TestClient(create_app(deps), base_url="https://testserver")
-    assert served.get("/").status_code == 401
-    served.headers.update(basic(OWNER, OWNER_PASSWORD))
+    assert served.get("/").status_code == 200
+    served.headers.update(basic(OWNER))
     assert "<title>app</title>" in served.get("/").text
     assert "<title>app</title>" in served.get("/review/some-page").text
     assert served.get("/assets/app.js").text == "console.log(1)"
@@ -380,8 +417,8 @@ def test_the_class_set_search_returns_ranked_sets_with_reasons_to_both_roles(ses
     client = make_client(session_factory)
     client.app.state  # the app is built by make_client; search is set through deps below
     from social_app.api import AppDeps as _AppDeps  # noqa: F401
-    deps = AppDeps(session_factory=session_factory, basic=auth.BasicAuth(
-        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)), codec=auth.SessionCodec(SESSION_SECRET),
         drive=DriveStub(), image_url_secret=IMAGE_SECRET,
         jobs=Jobs(draft=None, publish=None, comments=None), search=fake_search, clock=lambda: NOW)
     from social_app.api import create_app
@@ -400,8 +437,8 @@ def test_an_empty_search_is_refused_and_an_unconfigured_one_says_so(session_fact
     from tests.fakes import make_claude
 
     claude, _ = make_claude(session_factory, [])
-    configured = AppDeps(session_factory=session_factory, basic=auth.BasicAuth(
-        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+    configured = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)), codec=auth.SessionCodec(SESSION_SECRET),
         drive=DriveStub(), image_url_secret=IMAGE_SECRET,
         jobs=Jobs(draft=None, publish=None, comments=None),
         search=lambda session, intention, n: real_search(session, claude, intention, n), clock=lambda: NOW)
@@ -429,8 +466,8 @@ def test_a_class_set_is_served_to_a_signed_in_user_and_only_then(session, sessio
                          intentions=[]))
     session.commit()
     set_id = session.query(ClassSet).one().id
-    deps = AppDeps(session_factory=session_factory, basic=auth.BasicAuth(
-        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)), codec=auth.SessionCodec(SESSION_SECRET),
         drive=FileDrive(), image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
         clock=lambda: NOW)
     from social_app.api import create_app
@@ -442,3 +479,10 @@ def test_a_class_set_is_served_to_a_signed_in_user_and_only_then(session, sessio
     assert response.headers["content-type"] == "application/pdf"
     assert client.get("/api/class-sets/999/file").status_code == 404
     assert session.query(AuditEntry).filter(AuditEntry.action == "view_class_set").count() == 1
+
+
+def test_instagram_status_is_readable_by_both_roles(session, instructor_client, owner_client):
+    assert instructor_client.get("/api/instagram/status").json()["connected"] is False
+    session.add(Setting(key="ig_user_id", value_json="17841"))
+    session.commit()
+    assert owner_client.get("/api/instagram/status").json()["connected"] is True

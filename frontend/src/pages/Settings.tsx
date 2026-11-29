@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Role, type Settings as SettingsData } from "../api";
 import { errorText, Notice } from "../components";
+import { InstagramConnection } from "./Connection";
 
 export function Settings({ role }: { role: Role }) {
   const [data, setData] = useState<SettingsData | null>(null);
@@ -47,6 +48,7 @@ export function Settings({ role }: { role: Role }) {
         <button className="primary" onClick={save}>Save</button>
       </div>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
+      <InstagramConnection />
     </section>
   );
 }

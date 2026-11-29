@@ -43,7 +43,7 @@ def build_app(env: Mapping[str, str] | None = None):
     e = os.environ if env is None else env
     settings = Settings.from_env(e)
     for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH",
-                 "INSTRUCTOR_PASSWORD_HASH", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET",
+                 "INSTRUCTOR_PASSWORD_HASH", "SESSION_SECRET", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET",
                  "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR",
                  "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID", "TOGETHERAI_API_KEY", "TOGETHERAI_MODEL",
                  "TOGETHERAI_FALLBACK_MODEL"):
@@ -56,7 +56,8 @@ def build_app(env: Mapping[str, str] | None = None):
     factory = make_session_factory(engine)
 
     http = httpx.Client(timeout=30)
-    basic = auth.BasicAuth(e["OWNER_EMAIL"], e["OWNER_PASSWORD_HASH"], e["INSTRUCTOR_EMAIL"], e["INSTRUCTOR_PASSWORD_HASH"])
+    accounts = auth.Accounts(e["OWNER_EMAIL"], e["OWNER_PASSWORD_HASH"], e["INSTRUCTOR_EMAIL"], e["INSTRUCTOR_PASSWORD_HASH"])
+    codec = auth.SessionCodec(e["SESSION_SECRET"])
     drive = GoogleDriveClient(e.get("DRIVE_SERVICE_ACCOUNT_FILE") or None)
     claude = Claude(AnthropicMessages(anthropic.Anthropic(api_key=e["ANTHROPIC_API_KEY"])), factory,
                     model=e["CLAUDE_MODEL"], daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
@@ -114,7 +115,8 @@ def build_app(env: Mapping[str, str] | None = None):
 
     deps = AppDeps(
         session_factory=factory,
-        basic=basic,
+        accounts=accounts,
+        codec=codec,
         drive=drive,
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
         jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync),

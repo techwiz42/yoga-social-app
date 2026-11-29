@@ -8,7 +8,7 @@ from typing import Any
 
 from datetime import timedelta
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -37,7 +37,8 @@ class Jobs:
 @dataclass
 class AppDeps:
     session_factory: sessionmaker
-    basic: auth.BasicAuth
+    accounts: auth.Accounts
+    codec: auth.SessionCodec
     drive: Any
     image_url_secret: bytes | None
     jobs: Jobs
@@ -46,6 +47,11 @@ class AppDeps:
     claude: Any = None
     clock: Callable[[], datetime] = utcnow
     frontend_dir: Path | None = None
+
+
+class LoginBody(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=200)
 
 
 class PostEdit(BaseModel):
@@ -112,12 +118,25 @@ def create_app(deps: AppDeps) -> FastAPI:
         with deps.session_factory() as session:
             yield session
 
-    def get_user(authorization: str | None = Header(default=None)) -> auth.User:
-        user = deps.basic.authenticate(authorization)
+    def get_user(session: str | None = Cookie(default=None, alias=auth.SESSION_COOKIE)) -> auth.User:
+        user = deps.codec.read(session)
         if user is None:
-            raise HTTPException(status_code=401, detail="sign in required",
-                                headers={"WWW-Authenticate": f'Basic realm="{auth.REALM}"'})
+            raise HTTPException(status_code=401, detail="sign in required")
         return user
+
+    @app.post("/api/login")
+    def login(body: LoginBody, response: Response):
+        user = deps.accounts.verify(body.email, body.password)
+        if user is None:
+            raise HTTPException(status_code=401, detail="that email and password do not match")
+        response.set_cookie(auth.SESSION_COOKIE, deps.codec.issue(user, deps.clock()), httponly=True, secure=True,
+                            samesite="strict", max_age=auth.SESSION_LIFETIME_SECONDS, path="/")
+        return {"email": user.email, "role": user.role}
+
+    @app.post("/api/logout")
+    def logout(response: Response):
+        response.delete_cookie(auth.SESSION_COOKIE, path="/", httponly=True, secure=True, samesite="strict")
+        return {"signed_out": True}
 
     def owner(user: auth.User = Depends(get_user)) -> auth.User:
         return auth.require_owner(user)
@@ -289,14 +308,22 @@ def create_app(deps: AppDeps) -> FastAPI:
         session.commit()
         return _post_view(post)
 
+    @app.get("/api/instagram/status")
+    def instagram_status(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        connected = session.get(Setting, "ig_user_id")
+        expires = session.get(Setting, "ig_token_expires_at")
+        return {"connected": connected is not None,
+                "token_expires_at": expires.value_json if expires is not None else None,
+                "configured": deps.instagram is not None}
+
     @app.get("/api/instagram/connect")
-    def instagram_connect(user: auth.User = Depends(owner), session: Session = Depends(session_scope)):
+    def instagram_connect(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         if deps.instagram is None:
             raise HTTPException(status_code=503, detail="Instagram is not configured")
         return RedirectResponse(deps.instagram.start(session), status_code=302)
 
     @app.get("/api/instagram/callback")
-    def instagram_callback(code: str, state: str, user: auth.User = Depends(owner),
+    def instagram_callback(code: str, state: str, user: auth.User = Depends(get_user),
                            session: Session = Depends(session_scope)):
         from .token_check import TokenError
 
@@ -415,7 +442,7 @@ def create_app(deps: AppDeps) -> FastAPI:
             app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
-        def spa(path: str, user: auth.User = Depends(get_user)):
+        def spa(path: str):
             if path.startswith(("api/", "media/")):
                 raise HTTPException(status_code=404)
             return FileResponse(deps.frontend_dir / "index.html", headers={"Cache-Control": "no-store"})

@@ -3,9 +3,13 @@ import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass
+from datetime import datetime
+
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 ROLES = {"owner", "instructor"}
-REALM = "Studio posts"
+SESSION_COOKIE = "session"
+SESSION_LIFETIME_SECONDS = 12 * 60 * 60
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
 CLIENT_HEADER = "X-Studio-Client"
 
@@ -34,7 +38,7 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(candidate, bytes.fromhex(digest_hex))
 
 
-class BasicAuth:
+class Accounts:
     """Two accounts, one per role. Each password is stored only as a salted scrypt hash, in the environment file."""
 
     def __init__(self, owner_email: str, owner_hash: str, instructor_email: str, instructor_hash: str):
@@ -43,18 +47,33 @@ class BasicAuth:
             instructor_email.lower(): (instructor_hash, "instructor"),
         }
 
-    def authenticate(self, authorization: str | None) -> User | None:
-        if not authorization or not authorization.startswith("Basic "):
-            return None
-        try:
-            decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
-        except (ValueError, UnicodeDecodeError):
-            return None
-        username, _, password = decoded.partition(":")
-        account = self._accounts.get(username.strip().lower())
+    def verify(self, email: str, password: str) -> User | None:
+        account = self._accounts.get(email.strip().lower())
         if account is None or not verify_password(password, account[0]):
             return None
-        return User(email=username.strip().lower(), role=account[1])
+        return User(email=email.strip().lower(), role=account[1])
+
+
+class SessionCodec:
+    """Signed session cookies. The cookie carries the account and the time it was issued; it expires after twelve
+    hours whether or not it is used. Signing key comes from SESSION_SECRET."""
+
+    def __init__(self, secret: str):
+        self._serializer = URLSafeTimedSerializer(secret, salt="social-app-session")
+
+    def issue(self, user: User, now: datetime) -> str:
+        return self._serializer.dumps({"email": user.email, "role": user.role, "at": now.isoformat()})
+
+    def read(self, token: str | None) -> User | None:
+        if not token:
+            return None
+        try:
+            data = self._serializer.loads(token, max_age=SESSION_LIFETIME_SECONDS)
+        except (BadSignature, SignatureExpired):
+            return None
+        if data.get("role") not in ROLES:
+            return None
+        return User(email=data["email"], role=data["role"])
 
 
 def require_owner(user: User) -> User:
