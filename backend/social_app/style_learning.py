@@ -45,7 +45,7 @@ def learn_style(session: Session, http: httpx.Client, claude: Claude, together, 
         response = http.get(url)
         if response.status_code == 200:
             images.append((response.content, response.headers.get("content-type", "image/jpeg").split(";")[0]))
-    look = {"style": "", "prefers": [], "avoids": []}
+    look = {"style": "", "typography": "", "prefers": [], "avoids": []}
     if images:
         version, system = prompts.load("learn_images")
         content = [{"type": "text", "text": f"{len(images)} photo(s), in order."}]
@@ -55,7 +55,8 @@ def learn_style(session: Session, http: httpx.Client, claude: Claude, together, 
         look = _json_object(reply.text)
 
     learned = {"voice": voice.get("voice", ""), "favourite_phrases": voice.get("favourite_phrases", []),
-               "look": look.get("style", ""), "prefers": look.get("prefers", []), "avoids": look.get("avoids", []),
+               "look": look.get("style", ""), "typography": look.get("typography", ""),
+               "prefers": look.get("prefers", []), "avoids": look.get("avoids", []),
                "examples": [p["caption"] for p in captioned[:MAX_EXAMPLES]], "learned_at": now.isoformat(),
                "posts_read": len(posts), "photos_read": len(images)}
     row = session.get(Setting, STYLE_SETTING)
@@ -74,6 +75,8 @@ def style_notes(session: Session) -> str:
         return ""
     value = row.value_json
     parts = [value.get("voice", ""), value.get("look", "")]
+    if value.get("typography"):
+        parts.append("Typography on the studio's graphics: " + value["typography"])
     if value.get("favourite_phrases"):
         parts.append("Phrases the studio uses: " + ", ".join(value["favourite_phrases"]))
     if value.get("prefers"):

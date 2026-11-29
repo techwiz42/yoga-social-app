@@ -52,14 +52,16 @@ def test_style_is_learned_from_captions_and_photos_and_kept_as_notes(session, se
         lambda request: httpx.Response(200, content=jpeg(), headers={"content-type": "image/jpeg"})))
     claude, api = make_claude(session_factory, [text_reply(json.dumps({
         "voice": "Calm and short. Invites rather than instructs.", "favourite_phrases": ["let the shoulders go"]}))])
-    together = FakeTogether(json.dumps({"style": "Soft green light, mats in frame.", "prefers": ["daylight"],
-                                        "avoids": ["crowded shots"]}))
+    together = FakeTogether(json.dumps({"style": "Soft green light, mats in frame.",
+                                        "typography": "Lowercase sans-serif, white, bottom left.",
+                                        "prefers": ["daylight"], "avoids": ["crowded shots"]}))
     learned = learn_style(session, http, claude, together, posts, NOW)
     assert learned["photos_read"] == 1 and learned["posts_read"] == 2
     assert "let the shoulders go" in json.dumps(api.calls[0]["messages"])
     assert len(together.calls) == 1
     notes = style_notes(session)
     assert "Calm and short" in notes and "Soft green light" in notes and "crowded shots" in notes
+    assert "Lowercase sans-serif" in notes
 
 
 def test_nothing_is_learned_from_an_account_with_no_posts(session, session_factory):
