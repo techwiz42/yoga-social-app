@@ -138,3 +138,26 @@ def test_an_uploaded_video_can_be_chosen_for_a_post_without_a_score(session):
     session.commit()
     swap_media(session, post, [80], "owner@example.com")
     assert post.media_ids == [80]
+
+
+def test_a_removed_photo_leaves_the_library_and_an_upload_file_is_deleted(client, session_factory, tmp_path):
+    response = client.post("/api/media/upload", files={"file": ("gone.jpg", photo_bytes(), "image/jpeg")})
+    media_id = response.json()["id"]
+    removed = client.delete(f"/api/media/{media_id}")
+    assert removed.status_code == 200
+    assert all(m["id"] != media_id for m in client.get("/api/media").json())
+    with session_factory() as session:
+        media = session.get(Media, media_id)
+        assert media.hidden is True
+    assert not any((tmp_path / "uploads").glob("*.jpg"))
+
+
+def test_a_post_it_sends_a_draft_out_now(session, tmp_path):
+    from social_app.review import approve
+    from social_app.models import Post as _Post
+
+    post = _Post(status="draft", platforms=["instagram"], caption="Now.", hashtags=[], media_ids=[1])
+    session.add(post)
+    session.commit()
+    approve(session, post, "owner")
+    assert post.status == "approved"

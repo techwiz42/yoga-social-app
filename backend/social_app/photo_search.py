@@ -29,7 +29,7 @@ def search_photos(session: Session, claude: Claude, intention: str, n: int) -> l
     if not 1 <= n <= MAX_SEARCH_RESULTS:
         raise SearchError(f"n must be between 1 and {MAX_SEARCH_RESULTS}")
 
-    eligible = [m for m in session.scalars(select(Media).order_by(Media.id)).all()
+    eligible = [m for m in session.scalars(select(Media).where(Media.hidden.is_(False)).order_by(Media.id)).all()
                 if m.score is not None and release_problem(m.people_present, m.has_release) is None]
     if not eligible:
         return []

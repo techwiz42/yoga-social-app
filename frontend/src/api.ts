@@ -133,6 +133,8 @@ export const api = {
   suggestedDates: () => request<string[]>("GET", "/api/class-posts/suggested-dates"),
   createClassPost: (body: { class_set_id: number; media_id: number; date: string; time: string }) =>
     request<Post>("POST", "/api/class-posts", body),
+  removeMedia: (id: number) => request<{ id: number; removed: boolean }>("DELETE", `/api/media/${id}`),
+  postIt: (id: number) => request<Post>("POST", `/api/posts/${id}/post-it`),
   createSinglePost: (body: { media_id: number; caption: string; hashtags: string[]; date: string; time: string }) =>
     request<Post>("POST", "/api/posts/single", body),
   searchPhotos: (intention: string, n: number) =>

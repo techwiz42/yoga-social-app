@@ -79,7 +79,8 @@ def _payload(session: Session, year: int, month: int) -> dict:
     start, end = _month_bounds(year, month)
     classes = session.scalars(
         select(ClassRecord).where(ClassRecord.date >= start, ClassRecord.date < end).order_by(ClassRecord.date)).all()
-    media = session.scalars(select(Media).where(Media.score.is_not(None)).order_by(Media.score.desc())).all()
+    media = session.scalars(select(Media).where(Media.score.is_not(None), Media.hidden.is_(False))
+                            .order_by(Media.score.desc())).all()
     eligible = [m for m in media if (not m.people_present) or m.has_release]
     eligible = styled_photos(eligible)
     return {

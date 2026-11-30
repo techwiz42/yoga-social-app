@@ -167,13 +167,12 @@ def make_app(env: Mapping[str, str] | None = None):
     job more than once."""
     from apscheduler.schedulers.background import BackgroundScheduler
 
-    from .scheduling import (PACIFIC, add_auto_approve_job, add_backup_job, add_comments_job, add_drafting_job,
+    from .scheduling import (PACIFIC, add_auto_approve_job, add_backup_job, add_comments_job,
                              add_drive_sync_job, add_instagram_refresh_job, add_publishing_job)
 
     app = build_app(env)
     deps = app.state.deps
     scheduler = BackgroundScheduler(timezone=PACIFIC)
-    add_drafting_job(scheduler, lambda: deps.jobs.draft(*next_month(utcnow().date())))
     add_publishing_job(scheduler, deps.jobs.publish)
     add_comments_job(scheduler, deps.jobs.comments)
     add_drive_sync_job(scheduler, deps.jobs.sync)

@@ -262,7 +262,7 @@ def create_app(deps: AppDeps) -> FastAPI:
 
     @app.get("/api/media")
     def list_media(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
-        rows = session.scalars(select(Media).order_by(Media.id)).all()
+        rows = session.scalars(select(Media).where(Media.hidden.is_(False)).order_by(Media.id)).all()
         return [{"id": m.id, "score": m.score, "people_present": m.people_present,
                  "has_release": m.has_release, "style_fit": m.style_fit, "notes": m.notes, "width": m.width, "height": m.height,
                  "kind": m.kind}
@@ -445,6 +445,41 @@ def create_app(deps: AppDeps) -> FastAPI:
         except ClassPostError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
         session.add(AuditEntry(actor=user.role, action="compose_class_post", target=f"post:{post.id}"))
+        session.commit()
+        return _post_view(post)
+
+    @app.delete("/api/media/{media_id}")
+    def remove_media(media_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        """Take a photo or video out of the library. Posts already made with it keep their picture; uploaded files are
+        deleted from the server. Drive files are not touched: the photo simply stops being offered."""
+        media = session.get(Media, media_id)
+        if media is None:
+            raise HTTPException(status_code=404, detail="photo not found")
+        media.hidden = True
+        if media.drive_file_id.startswith("upload:") and deps.upload_dir:
+            from pathlib import Path
+
+            path = Path(deps.upload_dir) / media.drive_file_id[len("upload:"):]
+            path.unlink(missing_ok=True)
+        session.add(AuditEntry(actor=user.role, action="remove_media", target=f"media:{media_id}"))
+        session.commit()
+        return {"id": media.id, "removed": True}
+
+    @app.post("/api/posts/{post_id}/post-it")
+    def post_it(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        """Approve a draft and set it to go out at the next publishing run."""
+        from .review import ReviewError, approve
+
+        post = post_or_404(session, post_id)
+        try:
+            if post.status == "draft":
+                approve(session, post, user.role)
+            if post.status != "approved":
+                raise ReviewError(f"a {post.status} post cannot be posted now")
+        except (ReviewError, IllegalTransition) as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        post.scheduled_at = deps.clock().replace(tzinfo=None)
+        session.add(AuditEntry(actor=user.role, action="post_it", target=f"post:{post.id}"))
         session.commit()
         return _post_view(post)
 

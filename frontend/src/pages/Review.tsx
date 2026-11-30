@@ -191,13 +191,6 @@ function PostCard({ post, media, onAction }: CardProps) {
             </button>
           </p>
         )}
-        {first && first.people_present && first.has_release && (
-          <p className="small">
-            <button onClick={() => onAction(() => api.setRelease(first.id, false), "Removed from posts.")}>
-              Someone asked not to appear
-            </button>
-          </p>
-        )}
         {editing ? (
           <div className="editor">
             <textarea rows={4} value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Caption" />

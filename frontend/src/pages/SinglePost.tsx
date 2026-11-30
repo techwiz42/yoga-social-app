@@ -23,6 +23,28 @@ export function SinglePost() {
   }, []);
 
   const choices = media.filter((m) => m.score !== null || m.kind === "video");
+  const [showLibrary, setShowLibrary] = useState(true);
+
+  async function remove(id: number) {
+    if (!window.confirm("Remove this photo from the library? It will no longer be offered for posts.")) return;
+    try {
+      await api.removeMedia(id);
+      setMedia((current) => current.filter((m) => m.id !== id));
+      if (mediaId === id) setMediaId(null);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function postNow() {
+    if (!made) return;
+    setError(null);
+    try {
+      setMade(await api.postIt(made.id));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
 
   async function create() {
     if (mediaId === null) return;
@@ -45,21 +67,28 @@ export function SinglePost() {
     <section className="card">
       <h3>Single post</h3>
       <p className="muted">A post with its own photo or video and caption, not tied to a class. It goes into review as a draft.</p>
-      <div className="photo-grid" role="listbox" aria-label="Choose a photo or video">
-        {choices.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            role="option"
-            aria-selected={mediaId === m.id}
-            className={mediaId === m.id ? "photo-choice chosen" : "photo-choice"}
-            onClick={() => setMediaId(m.id)}
-          >
-            <img src={`/api/media/${m.id}/thumbnail`} alt={`${m.kind === "video" ? "Video" : "Photo"} ${m.id}`} loading="lazy" />
-            <span className="small">{m.kind === "video" ? "Video" : "Photo"}</span>
-          </button>
-        ))}
-      </div>
+      <button type="button" onClick={() => setShowLibrary(!showLibrary)}>
+        {showLibrary ? "Hide photo library" : `Show photo library (${choices.length})`}
+      </button>
+      {showLibrary && (
+        <div className="photo-grid" role="listbox" aria-label="Choose a photo or video">
+          {choices.map((m) => (
+            <div key={m.id} className="photo-tile">
+              <button
+                type="button"
+                role="option"
+                aria-selected={mediaId === m.id}
+                className={mediaId === m.id ? "photo-choice chosen" : "photo-choice"}
+                onClick={() => setMediaId(m.id)}
+              >
+                <img src={`/api/media/${m.id}/thumbnail`} alt={`${m.kind === "video" ? "Video" : "Photo"} ${m.id}`} loading="lazy" />
+                <span className="small">{m.kind === "video" ? "Video" : "Photo"}</span>
+              </button>
+              <button type="button" className="small" onClick={() => remove(m.id)}>Remove</button>
+            </div>
+          ))}
+        </div>
+      )}
       <textarea rows={3} value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Caption"
         placeholder="The first sentence becomes the headline on the picture." />
       <input value={tags} onChange={(e) => setTags(e.target.value)} aria-label="Hashtags" placeholder="yoga, breathwork" />
@@ -74,6 +103,10 @@ export function SinglePost() {
       {made && (
         <div className="ig-preview">
           <h4>Preview as it will be posted</h4>
+          <p className="small">Status: {made.status}</p>
+          {made.status === "draft" && (
+            <button className="primary" onClick={postNow}>Post It</button>
+          )}
           {made.media_ids.length > 0 && media.find((m) => m.id === made.media_ids[0])?.kind === "video" && (
             <video className="thumb" controls preload="metadata" src={`/api/posts/${made.id}/video`} />
           )}

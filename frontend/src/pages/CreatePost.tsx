@@ -65,6 +65,16 @@ export function CreatePost() {
     }
   }
 
+  async function postIt() {
+    if (!made) return;
+    try {
+      setMade(await api.postIt(made.id));
+      setMessage({ tone: "info", text: "Approved. It will go out at the next publishing run." });
+    } catch (e) {
+      setMessage({ tone: "error", text: e instanceof ApiError ? e.message : errorText(e) });
+    }
+  }
+
   async function draft() {
     if (setId === null || photoId === null) return;
     setDrafting(true);
@@ -72,7 +82,7 @@ export function CreatePost() {
     try {
       const post = await api.createClassPost({ class_set_id: setId, media_id: photoId, date, time });
       setMade(post);
-      setMessage({ tone: "info", text: "Drafted. It is in Review for approval." });
+      setMessage({ tone: "info", text: "Drafted. It is in Review for approval, or press Post It." });
     } catch (e) {
       setMessage({ tone: "error", text: e instanceof ApiError ? e.message : errorText(e) });
     } finally {
@@ -183,6 +193,9 @@ export function CreatePost() {
               <p className="caption">{made.caption}</p>
               {made.hashtags.length > 0 && <p className="tags">{made.hashtags.map((t) => `#${t}`).join(" ")}</p>}
               {made.flag_reason && <p className="flag">Held: {made.flag_reason}</p>}
+              {made.status === "draft" && (
+                <button className="primary" onClick={postIt}>Post It</button>
+              )}
             </>
           ) : (
             <p className="muted">The caption is drafted from the class set when you press Draft.</p>

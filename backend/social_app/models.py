@@ -34,6 +34,7 @@ class Media(Base):
     style_fit: Mapped[float | None] = mapped_column(Float, nullable=True)
     style_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     thumbnail: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class Post(Base):
