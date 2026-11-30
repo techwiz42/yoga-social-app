@@ -117,3 +117,9 @@ select { width: auto; max-width: 100%; }
 
 .upload { display: inline-block; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .upload input { display: none; }
+
+button.compact { padding: 4px 10px; font-size: 0.9em; }
+button.good { background: #15803d; border-color: #15803d; color: #fff; }
+button.good:hover { background: #166534; }
+button.danger { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+button.danger:hover { background: #991b1b; }

@@ -157,12 +157,12 @@ function PostCard({ post, media, onAction }: CardProps) {
 
       <div className="ig-preview">
         {first?.kind === "video" && (
-          <video className="thumb" controls preload="metadata" src={`/api/posts/${post.id}/video`} />
+          <video className="thumb" controls preload="metadata" src={`/api/posts/${post.id}/video?m=${first.id}`} />
         )}
         {first && first.kind !== "video" && (
           <img
             className="thumb"
-            src={`/api/posts/${post.id}/image`}
+            src={`/api/posts/${post.id}/image?m=${first.id}`}
             alt={`Post preview ${post.id}`}
             loading="lazy"
             onError={(event) => {
@@ -224,6 +224,7 @@ function PostCard({ post, media, onAction }: CardProps) {
             ))}
           </div>
           <button
+            className="good compact"
             disabled={photo === null}
             onClick={async () => {
               if (photo === null) return;
@@ -233,7 +234,7 @@ function PostCard({ post, media, onAction }: CardProps) {
           >
             Use this photo
           </button>
-          <button onClick={() => setSwapping(false)}>Cancel</button>
+          <button className="danger compact" onClick={() => setSwapping(false)}>Cancel</button>
         </div>
       )}
 
@@ -245,6 +246,7 @@ function PostCard({ post, media, onAction }: CardProps) {
         {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}
         {!["scheduled", "published"].includes(post.status) && (
           <button
+            className="danger"
             onClick={() => {
               if (window.confirm("Delete this post? It will be removed from the lists and will not go out."))
                 void onAction(() => api.deletePost(post.id), "Deleted.");

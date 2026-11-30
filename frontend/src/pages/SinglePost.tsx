@@ -23,7 +23,7 @@ export function SinglePost() {
   }, []);
 
   const choices = media.filter((m) => m.score !== null || m.kind === "video");
-  const [showLibrary, setShowLibrary] = useState(true);
+  const [showLibrary, setShowLibrary] = useState(false);
 
   async function remove(id: number) {
     if (!window.confirm("Remove this photo from the library? It will no longer be offered for posts.")) return;
