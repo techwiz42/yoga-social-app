@@ -112,10 +112,10 @@ def test_a_scan_without_togetherai_configured_goes_to_the_inbox(session, session
 
 
 def test_a_pdf_with_too_many_pages_is_flagged_with_the_reason(session, session_factory):
-    drive = FakeDrive([DriveFile("s1", "long.pdf", "application/pdf")], {"s1": scanned_pdf(pages=13)})
+    drive = FakeDrive([DriveFile("s1", "long.pdf", "application/pdf")], {"s1": scanned_pdf(pages=31)})
     together = together_for(session_factory, lambda request: httpx.Response(200, json=reply_body(REPLY, "x")))
     sync(session, drive, make_claude(session_factory, [])[0], PHOTOS, CLASSES, together=together)
-    assert "limit is 12" in session.scalars(select(InboxItem.detail)).one()
+    assert "limit is 30" in session.scalars(select(InboxItem.detail)).one()
 
 
 def test_a_file_that_is_not_a_pdf_cannot_be_rendered():
@@ -149,3 +149,18 @@ def test_an_unreadable_summary_is_flagged_and_the_pass_continues(session, sessio
     report = sync(session, drive, make_claude(session_factory, [])[0], PHOTOS, CLASSES, together=together)
     assert report.class_sets_summarized == 0
     assert session.query(InboxItem).filter(InboxItem.kind == "unreadable_class_set").count() == 2
+
+
+def test_a_scanned_summary_with_no_json_is_asked_again_before_it_is_flagged(session, session_factory):
+    from social_app.class_sets import summarize_scanned_set
+
+    replies = iter(["I could not read this page clearly.", reply_body(REPLY, "x")])
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(200, json=next(replies))
+
+    together = together_for(session_factory, handler)
+    summary = summarize_scanned_set(together, "s1", [(b"x", "image/jpeg")])
+    assert len(calls) == 2 and summary.title

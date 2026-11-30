@@ -57,11 +57,18 @@ def summarize_scanned_set(together, drive_file_id: str, pages: list[tuple[bytes,
     version, system = prompts.load("summarize_scanned_set")
     content = [{"type": "text", "text": f"The class set has {len(pages)} page(s), in order."}]
     content += [image_part(data, mime) for data, mime in pages]
-    reply = together.complete(
-        prompt="summarize_scanned_set", prompt_version=version, system=system, content=content,
-        max_tokens=1500, refs={"drive_file_id": drive_file_id, "pages": len(pages)},
-    )
-    return SetSummary.model_validate(_json_object(reply.text))
+    refs = {"drive_file_id": drive_file_id, "pages": len(pages)}
+    for attempt in range(2):
+        reply = together.complete(
+            prompt="summarize_scanned_set", prompt_version=version, system=system, content=content,
+            max_tokens=4000, refs={**refs, "attempt": attempt + 1},
+        )
+        try:
+            return SetSummary.model_validate(_json_object(reply.text))
+        except ValueError:
+            if attempt == 1:
+                raise
+    raise ValueError("the scanned summary could not be read")
 
 
 def upsert_class_set(session: Session, drive_file_id: str, content_hash: str, summary: SetSummary) -> ClassSet:

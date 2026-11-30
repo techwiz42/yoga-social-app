@@ -4,7 +4,7 @@ from PIL import Image
 
 RENDER_DPI = 150
 MAX_EDGE_PX = 1600
-MAX_PAGES = 12
+MAX_PAGES = 30
 
 
 class ScanError(Exception):
