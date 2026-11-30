@@ -134,6 +134,45 @@ export function Thumbnail({ id, alt }: { id: number; alt: string }) {
   return <img className="thumb" src={`/api/media/${id}/thumbnail`} alt={alt} loading="lazy" />;
 }
 
+function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promise<void> }) {
+  const [status, setStatus] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function upload(file: File) {
+    setBusy(true);
+    setStatus({ tone: "info", text: `Uploading ${file.name}…` });
+    try {
+      const uploaded = await uploadMedia(file);
+      await api.swapMedia(post.id, [uploaded.id]);
+      setStatus({ tone: "info", text: `${file.name} is attached to this post.` });
+      await onAttached();
+    } catch (e) {
+      setStatus({ tone: "error", text: `The video was not attached: ${errorText(e)}` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="upload-status">
+      <label className="upload">
+        {busy ? "Uploading…" : "Upload a video"}
+        <input
+          type="file"
+          accept=".mp4,.mov,video/mp4,video/quicktime"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void upload(file);
+          }}
+        />
+      </label>
+      {status && <Notice tone={status.tone}>{status.text}</Notice>}
+    </span>
+  );
+}
+
 export function PostCard({ post, media, onAction }: CardProps) {
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState(post.caption);
@@ -239,25 +278,7 @@ export function PostCard({ post, media, onAction }: CardProps) {
       )}
 
       <footer className="actions">
-        {canEdit(post.status) && (
-          <label className="upload">
-            Upload a video
-            <input
-              type="file"
-              accept="video/mp4,video/quicktime"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) {
-                  void onAction(async () => {
-                    const uploaded = await uploadMedia(file);
-                    await api.swapMedia(post.id, [uploaded.id]);
-                  }, "Video uploaded and attached.");
-                }
-              }}
-            />
-          </label>
-        )}
+        {canEdit(post.status) && <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />}
         {canApprove(post.status) && (
           <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>
         )}
