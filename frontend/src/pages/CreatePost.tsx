@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type Post } from "../api";
 import { errorText, Notice } from "../components";
 import { Thumbnail } from "./Review";
-import { SinglePost } from "./SinglePost";
 
 interface SetHit { id: number; title: string; reason: string; link: string }
 interface PhotoHit { id: number; notes: string; reason: string }
@@ -166,8 +165,6 @@ export function CreatePost() {
           </button>
         </div>
       )}
-
-      <SinglePost />
 
       {(photoId !== null || made) && (
         <div className="card ig-preview">
