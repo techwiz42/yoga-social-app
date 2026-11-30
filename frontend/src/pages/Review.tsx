@@ -179,7 +179,16 @@ function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promi
   return (
     <span className="upload-status">
       <label className="upload icon-button" aria-label="Upload a video" title="Upload a video">
-        {busy ? "…" : "⬆"}
+        {busy ? "…" : (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="7" width="18" height="13" rx="2" />
+            <line x1="7" y1="7" x2="7" y2="20" />
+            <line x1="17" y1="7" x2="17" y2="20" />
+            <line x1="12" y1="16" x2="12" y2="10" />
+            <polyline points="9.5,12.5 12,10 14.5,12.5" />
+          </svg>
+        )}
         <input
           type="file"
           accept=".mp4,.mov,video/mp4,video/quicktime"
