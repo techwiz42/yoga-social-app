@@ -14,6 +14,7 @@ FONT_SIZE = 56
 LINE_SPACING = 12
 MAX_HEADLINE_CHARS = 90
 PANEL = (31, 77, 61)
+PANEL_OPACITY = 102  # 40% opaque, so the panel is 60% transparent
 INK = (255, 255, 255)
 
 
@@ -91,7 +92,7 @@ def render_post_image(photo: bytes, caption: str, font_path: str) -> bytes:
         x1, y1, x2, y2 = choose_panel_position(base, probe)
         overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
-        draw.rounded_rectangle((x1, y1, x2, y2), radius=28, fill=PANEL + (235,))
+        draw.rounded_rectangle((x1, y1, x2, y2), radius=28, fill=PANEL + (PANEL_OPACITY,))
         for index, line in enumerate(lines):
             draw.text((x1 + PADDING, y1 + PADDING + index * line_height), line, font=font, fill=INK)
         base = Image.alpha_composite(base, overlay)
@@ -114,7 +115,7 @@ def headline_panel(caption: str, font_path: str, frame: Image.Image) -> bytes | 
     x1, y1, x2, y2 = choose_panel_position(base, (MARGIN, MARGIN, WIDTH - MARGIN, MARGIN + panel_height))
     layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
-    draw.rounded_rectangle((x1, y1, x2, y2), radius=28, fill=PANEL + (235,))
+    draw.rounded_rectangle((x1, y1, x2, y2), radius=28, fill=PANEL + (PANEL_OPACITY,))
     for index, line in enumerate(lines):
         draw.text((x1 + PADDING, y1 + PADDING + index * line_height), line, font=font, fill=INK)
     buffer = io.BytesIO()

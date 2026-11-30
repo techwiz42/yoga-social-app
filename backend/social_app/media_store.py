@@ -171,7 +171,7 @@ def post_video_bytes(media: Media, caption: str, upload_dir: str, font_path: str
     import hashlib as _hashlib
 
     source = Path(upload_dir) / media.drive_file_id[len(UPLOAD_PREFIX):]
-    key = _hashlib.sha256(f"{media.sha256}|{caption}|{font_path}".encode("utf-8")).hexdigest()
+    key = _hashlib.sha256(f"{media.sha256}|{caption}|{font_path}|panel-60-transparent".encode("utf-8")).hexdigest()
     cache = Path(upload_dir) / "rendered"
     cache.mkdir(parents=True, exist_ok=True)
     out = cache / f"{key}.mp4"

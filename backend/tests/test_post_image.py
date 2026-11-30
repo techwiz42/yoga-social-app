@@ -29,9 +29,11 @@ def test_the_rendered_post_is_the_instagram_size_and_has_text_in_the_panel():
     data = render_post_image(photo(), "Come for the YOGA. Stay for the treats.", FONT)
     image = Image.open(io.BytesIO(data))
     assert image.size == (1080, 1350)
-    top = image.convert("RGB").crop((60, 60, 1020, 200))
-    dark = sum(1 for px in top.getdata() if sum(px) < 300)
-    assert dark > 1000  # the dark panel is there
+    rgb = image.convert("RGB")
+    band = rgb.crop((60, 60, 1020, 200))
+    background = Image.new("RGB", band.size, (200, 170, 120))
+    # The panel is 60% transparent: the photo still shows through, but the band is darker than the bare photo.
+    assert sum(sum(px) for px in band.getdata()) < sum(sum(px) for px in background.getdata())
 
 
 def test_a_caption_with_no_headline_leaves_the_photo_clean():
