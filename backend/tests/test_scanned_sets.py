@@ -164,3 +164,14 @@ def test_a_scanned_summary_with_no_json_is_asked_again_before_it_is_flagged(sess
     together = together_for(session_factory, handler)
     summary = summarize_scanned_set(together, "s1", [(b"x", "image/jpeg")])
     assert len(calls) == 2 and summary.title
+
+
+def test_a_long_scan_is_rendered_page_by_page_at_a_lower_resolution():
+    from social_app.scan_pages import render_pdf_pages
+
+    short = render_pdf_pages(scanned_pdf(pages=2))
+    long = render_pdf_pages(scanned_pdf(pages=13))
+    assert len(long) == 13
+    short_size = Image.open(io.BytesIO(short[0][0])).size
+    long_size = Image.open(io.BytesIO(long[0][0])).size
+    assert long_size[0] < short_size[0] and long_size[1] < short_size[1]
