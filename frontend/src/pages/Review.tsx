@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type MediaItem, type Post, type Role } from "../api";
+import { api, uploadMedia, type MediaItem, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
 import {
   canApprove,
@@ -78,9 +78,31 @@ export function Review({ role }: { role: Role }) {
   const waiting = posts.filter((p) => p.status === "draft").length;
   const groups = groupByDay(posts);
 
+  async function upload(file: File) {
+    try {
+      await uploadMedia(file);
+      setMessage({ tone: "info", text: `Uploaded ${file.name}.` });
+      await load();
+    } catch (e) {
+      setMessage({ tone: "error", text: e instanceof Error ? e.message : "Upload failed." });
+    }
+  }
+
   return (
     <section>
       <div className="toolbar">
+        <label className="upload">
+          Upload a photo or video
+          <input
+            type="file"
+            accept="image/jpeg,image/png,video/mp4,video/quicktime"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void upload(file);
+              e.target.value = "";
+            }}
+          />
+        </label>
         <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
           {months.map((m) => (
             <option key={m} value={m}>{monthLabel(m)}</option>
@@ -132,7 +154,7 @@ function PostCard({ post, media, onAction }: CardProps) {
   const [swapping, setSwapping] = useState(false);
   const [photo, setPhoto] = useState<number | null>(null);
 
-  const scored = media.filter((m) => m.score !== null);
+  const scored = media.filter((m) => m.score !== null || m.kind === "video");
   const photos = post.media_ids.map((id) => media.find((m) => m.id === id)).filter((m): m is MediaItem => m !== undefined);
   const first = photos[0];
 
@@ -147,7 +169,10 @@ function PostCard({ post, media, onAction }: CardProps) {
       {post.error && <p className="flag">Publish error: {post.error}</p>}
 
       <div className="ig-preview">
-        {first && (
+        {first?.kind === "video" && (
+          <video className="thumb" controls preload="metadata" src={`/api/media/${first.id}/file`} />
+        )}
+        {first && first.kind !== "video" && (
           <img
             className="thumb"
             src={`/api/posts/${post.id}/image`}
@@ -211,9 +236,9 @@ function PostCard({ post, media, onAction }: CardProps) {
                 onClick={() => setPhoto(m.id)}
                 title={m.notes ?? `Photo ${m.id}`}
               >
-                <img src={`/api/media/${m.id}/thumbnail`} alt={`Photo ${m.id}`} loading="lazy" />
+                <img src={`/api/media/${m.id}/thumbnail`} alt={`${m.kind === "video" ? "Video" : "Photo"} ${m.id}`} loading="lazy" />
                 <span className="small">
-                  {m.style_fit !== null ? `Fit ${m.style_fit}/10` : `Score ${m.score}`}
+                  {m.kind === "video" ? "Video" : m.style_fit !== null ? `Fit ${m.style_fit}/10` : `Score ${m.score}`}
                 </span>
               </button>
             ))}

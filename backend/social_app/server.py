@@ -20,7 +20,7 @@ from .instagram_connect import InstagramConnector
 from .meta import MetaClient
 from .publishing import run_publishing
 from .review import auto_approve
-from .signed_urls import make_post_image_url_for
+from .signed_urls import make_post_image_url_for, make_video_url_for
 from .together import TogetherClient
 from .token_check import load_token
 
@@ -58,7 +58,10 @@ def build_app(env: Mapping[str, str] | None = None):
     http = httpx.Client(timeout=30)
     accounts = auth.Accounts(e["OWNER_EMAIL"], e["OWNER_PASSWORD_HASH"], e["INSTRUCTOR_EMAIL"], e["INSTRUCTOR_PASSWORD_HASH"])
     codec = auth.SessionCodec(e["SESSION_SECRET"])
-    drive = GoogleDriveClient(e.get("DRIVE_SERVICE_ACCOUNT_FILE") or None)
+    from .media_store import MediaFiles
+
+    upload_dir = str(Path(e["DATABASE_PATH"]).parent / "uploads")
+    drive = MediaFiles(GoogleDriveClient(e.get("DRIVE_SERVICE_ACCOUNT_FILE") or None), upload_dir)
     claude = Claude(AnthropicMessages(anthropic.Anthropic(api_key=e["ANTHROPIC_API_KEY"])), factory,
                     model=e["CLAUDE_MODEL"], daily_token_limit=int(e["DAILY_TOKEN_LIMIT"]))
     together = TogetherClient(httpx.Client(timeout=60), e["TOGETHERAI_API_KEY"],
@@ -70,6 +73,7 @@ def build_app(env: Mapping[str, str] | None = None):
                                        e["META_GRAPH_VERSION"],
                                        f"{e['PUBLIC_BASE_URL'].rstrip('/')}/api/instagram/callback", settings.token_key)
     image_url_for = make_post_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
+    video_url_for = make_video_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
 
     def run_draft(year: int, month: int):
         with factory() as session:
@@ -83,7 +87,8 @@ def build_app(env: Mapping[str, str] | None = None):
             else:
                 client = _NoPlatform()
                 dry_run = True
-            report = run_publishing(session, client, image_url_for, utcnow(), dry_run=dry_run)
+            report = run_publishing(session, client, image_url_for, utcnow(), dry_run=dry_run,
+                                    video_url_for=video_url_for)
             return report.__dict__
 
     def run_search(session, intention: str, n: int):
@@ -132,6 +137,7 @@ def build_app(env: Mapping[str, str] | None = None):
         accounts=accounts,
         codec=codec,
         drive=drive,
+        upload_dir=upload_dir,
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
         jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync, learn=run_learn),
         search=run_search,

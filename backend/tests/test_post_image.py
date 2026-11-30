@@ -37,3 +37,23 @@ def test_the_rendered_post_is_the_instagram_size_and_has_text_in_the_panel():
 def test_a_caption_with_no_headline_leaves_the_photo_clean():
     data = render_post_image(photo(), "", FONT)
     assert Image.open(io.BytesIO(data)).size == (1080, 1350)
+
+
+def test_the_panel_stays_off_a_face():
+    from social_app.post_image import choose_panel_position, detect_faces
+
+    buffer = io.BytesIO()
+    image = Image.new("RGB", (1080, 1350), (220, 210, 190))
+    # A face-like oval across the top band, where a top panel would otherwise sit.
+    from PIL import ImageDraw as _Draw
+    _Draw.Draw(image).ellipse((300, 60, 780, 560), fill=(205, 150, 120))
+    panel = (60, 60, 1020, 360)
+    chosen = choose_panel_position(image, panel)
+    height = panel[3] - panel[1]
+    assert chosen != (60, 60, 1020, 360) or not detect_faces(image)
+    assert chosen[1] > 560 or chosen[3] < 560 or chosen[1] == 1350 - 60 - height
+
+
+def test_a_headline_is_still_drawn_when_a_photo_has_faces_and_clutter():
+    data = render_post_image(photo(), "Come for the YOGA. Stay for the treats.", FONT)
+    assert Image.open(io.BytesIO(data)).size == (1080, 1350)

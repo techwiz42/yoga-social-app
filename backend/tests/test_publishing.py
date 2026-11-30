@@ -13,8 +13,8 @@ class FakePublisher:
         self.calls = []
         self.failing = set(failing)
 
-    def publish(self, platform, caption, image_url):
-        self.calls.append((platform, caption, image_url))
+    def publish(self, platform, caption, image_url, media_type=None):
+        self.calls.append((platform, caption, image_url, media_type))
         if platform in self.failing:
             raise MetaError(f"{platform} refused")
         return f"{platform}-{len(self.calls)}"

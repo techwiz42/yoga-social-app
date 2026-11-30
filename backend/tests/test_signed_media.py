@@ -162,6 +162,6 @@ def test_a_due_post_is_published_with_a_signed_image_link(session):
     session.commit()
     publisher = FakePublisher()
     run_publishing(session, publisher, make_post_image_url_for(BASE, SECRET, utcnow), utcnow(), dry_run=False)
-    _, _, image_url = publisher.calls[0]
+    _, _, image_url, _ = publisher.calls[0]
     assert image_url.startswith(f"{BASE}/posts/")
     assert "/image?" in image_url and "sig=" in image_url and "exp=" in image_url

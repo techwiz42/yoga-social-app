@@ -10,7 +10,7 @@ from typing import Any
 
 from datetime import timedelta
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request
+from fastapi import File, UploadFile, Cookie, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -49,6 +49,7 @@ class AppDeps:
     instagram: Any = None
     claude: Any = None
     font_path: str = ""
+    upload_dir: str = ""
     clock: Callable[[], datetime] = utcnow
     frontend_dir: Path | None = None
 
@@ -255,7 +256,8 @@ def create_app(deps: AppDeps) -> FastAPI:
     def list_media(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         rows = session.scalars(select(Media).order_by(Media.id)).all()
         return [{"id": m.id, "score": m.score, "people_present": m.people_present,
-                 "has_release": m.has_release, "style_fit": m.style_fit, "notes": m.notes, "width": m.width, "height": m.height}
+                 "has_release": m.has_release, "style_fit": m.style_fit, "notes": m.notes, "width": m.width, "height": m.height,
+                 "kind": m.kind}
                 for m in rows]
 
     @app.post("/api/media/{media_id}/release")
@@ -346,6 +348,32 @@ def create_app(deps: AppDeps) -> FastAPI:
             _post_images.put(key, jpeg)
         return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
 
+    @app.post("/api/media/upload")
+    async def upload_media(file: UploadFile = File(...), user: auth.User = Depends(get_user),
+                           session: Session = Depends(session_scope)):
+        """A photo or video from the studio. Photos are scored like Drive photos; videos are used as they are."""
+        from .media_store import MAX_UPLOAD_BYTES, UploadError, save_upload
+
+        if not deps.upload_dir:
+            raise HTTPException(status_code=503, detail="uploads are not configured")
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
+        try:
+            media = save_upload(session, deps.upload_dir, file.filename or "", data, deps.clock())
+        except UploadError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {"id": media.id, "kind": media.kind, "width": media.width, "height": media.height}
+
+    @app.get("/api/media/{media_id}/file")
+    def media_file(media_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        """The original file, for the review screens: a photo or a video."""
+        media = session.get(Media, media_id)
+        if media is None or deps.drive is None:
+            raise HTTPException(status_code=404, detail="file not found")
+        data = deps.drive.download(media.drive_file_id)
+        kind = "video/quicktime" if media.drive_file_id.lower().endswith(".mov") else "video/mp4"
+        content_type = kind if media.kind == "video" else "image/jpeg"
+        return Response(content=data, media_type=content_type, headers={"Cache-Control": "private, max-age=300"})
+
     @app.get("/api/media/{media_id}/thumbnail")
     def media_thumbnail(media_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         from .photos import thumbnail_jpeg
@@ -357,9 +385,10 @@ def create_app(deps: AppDeps) -> FastAPI:
             if deps.drive is None:
                 raise HTTPException(status_code=503, detail="Drive is not configured")
             from .drive import DriveError
+            from .media_store import thumbnail_source
 
             try:
-                media.thumbnail = thumbnail_jpeg(deps.drive.download(media.drive_file_id))
+                media.thumbnail = thumbnail_jpeg(thumbnail_source(media, deps.drive.download(media.drive_file_id)))
             except DriveError as exc:
                 raise HTTPException(status_code=503, detail="the photo could not be fetched from Drive; try again") from exc
             session.commit()

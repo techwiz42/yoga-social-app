@@ -24,6 +24,22 @@ def build_router(
     so a photo that loses its release stops being served even while a link is still valid."""
     router = APIRouter()
 
+    @router.get("/videos/{media_id}")
+    def serve_video(media_id: int, exp: int = Query(...), sig: str = Query(...)) -> Response:
+        from .signed_urls import verify_video
+
+        if not verify_video(secret, media_id, exp, sig, clock()):
+            raise HTTPException(status_code=403)
+        with session_factory() as session:
+            media = session.get(Media, media_id)
+            if media is None or media.kind != "video":
+                raise HTTPException(status_code=404)
+            if release_problem(media.people_present, media.has_release) is not None:
+                raise HTTPException(status_code=403)
+            data = drive.download(media.drive_file_id)
+        content_type = "video/quicktime" if media.drive_file_id.lower().endswith(".mov") else "video/mp4"
+        return Response(content=data, media_type=content_type, headers={"Cache-Control": "no-store"})
+
     @router.get("/media/{media_id}/{fmt}")
     def serve(media_id: int, fmt: str, exp: int = Query(...), sig: str = Query(...)) -> Response:
         now = clock()

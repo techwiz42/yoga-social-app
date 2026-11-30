@@ -39,9 +39,13 @@ class MetaClient:
         self._sleep = sleep
         self._clock = clock
 
-    def publish(self, platform: str, caption: str, image_url: str) -> str:
+    def publish(self, platform: str, caption: str, image_url: str, media_type: str | None = None) -> str:
         self._require_instagram(platform)
-        container = self._request("POST", f"/{self._ig}/media", {"image_url": image_url, "caption": caption})["id"]
+        if media_type == "VIDEO":
+            body = {"media_type": "VIDEO", "video_url": image_url, "caption": caption}
+        else:
+            body = {"image_url": image_url, "caption": caption}
+        container = self._request("POST", f"/{self._ig}/media", body)["id"]
         self._wait_until_ready(container)
         return self._request("POST", f"/{self._ig}/media_publish", {"creation_id": container})["id"]
 

@@ -40,6 +40,7 @@ export interface InboxItem {
 
 export interface MediaItem {
   id: number;
+  kind: "photo" | "video";
   score: number | null;
   people_present: boolean;
   has_release: boolean;
@@ -65,6 +66,28 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
+}
+
+export async function uploadMedia(file: File): Promise<{ id: number; kind: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch("/api/media/upload", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "X-Studio-Client": "1" },
+    body: form,
+  });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      const data = await response.json();
+      detail = typeof data.detail === "string" ? data.detail : detail;
+    } catch {
+      // keep the status text
+    }
+    throw new ApiError(response.status, detail);
+  }
+  return (await response.json()) as { id: number; kind: string };
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {

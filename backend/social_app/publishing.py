@@ -18,7 +18,7 @@ PER_PLATFORM_HOURLY_LIMIT = 1
 
 
 class PublishClient(Protocol):
-    def publish(self, platform: str, caption: str, image_url: str) -> str: ...
+    def publish(self, platform: str, caption: str, image_url: str, media_type: str | None = None) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -59,6 +59,7 @@ def run_publishing(
     now: datetime,
     *,
     dry_run: bool,
+    video_url_for: Callable | None = None,
 ) -> PublishReport:
     """Publish approved posts whose time has come. Overdue posts go out on the next run. In dry-run mode the
     job records what it would publish and changes nothing else."""
@@ -102,12 +103,17 @@ def run_publishing(
 
             post.status = move(post.status, PostStatus.SCHEDULED).value
             session.commit()
-            image_url = image_url_for(post)
+            first = session.get(Media, post.media_ids[0]) if post.media_ids else None
+            is_video = first is not None and first.kind == "video"
+            image_url = video_url_for(post) if is_video and video_url_for else image_url_for(post)
             ids: dict[str, str] = {}
             errors: dict[str, str] = {}
             for platform in post.platforms:
                 try:
-                    ids[platform] = client.publish(platform, post.caption, image_url)
+                    if is_video and video_url_for:
+                        ids[platform] = client.publish(platform, post.caption, image_url, media_type="VIDEO")
+                    else:
+                        ids[platform] = client.publish(platform, post.caption, image_url)
                 except MetaError as exc:
                     errors[platform] = str(exc)
             post.platform_post_ids = ids

@@ -82,7 +82,7 @@ class ScoringResult:
 
 def score_unscored(session: Session, claude: Claude, drive: DriveClient) -> ScoringResult:
     scored = failed = 0
-    for media in session.scalars(select(Media).where(Media.score.is_(None))).all():
+    for media in session.scalars(select(Media).where(Media.score.is_(None), Media.kind == "photo")).all():
         try:
             score_photo(session, claude, media, drive.download(media.drive_file_id))
             scored += 1
@@ -114,7 +114,9 @@ def warm_thumbnails(session_factory, drive: DriveClient) -> int:
             if media is None or media.thumbnail is not None:
                 continue
             try:
-                media.thumbnail = thumbnail_jpeg(drive.download(media.drive_file_id))
+                from .media_store import thumbnail_source
+
+                media.thumbnail = thumbnail_jpeg(thumbnail_source(media, drive.download(media.drive_file_id)))
             except Exception:
                 continue
             session.commit()

@@ -1,0 +1,104 @@
+import io
+import subprocess
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from social_app import auth
+from social_app.api import AppDeps, Jobs, create_app
+from social_app.db import utcnow
+from social_app.media_store import MediaFiles, UploadError, save_upload
+from social_app.models import Media, Post
+from social_app.publishing import run_publishing
+from social_app.signed_urls import make_video_url_for, sign_video, verify_video
+from tests.test_api import IMAGE_SECRET, INSTRUCTOR, INSTRUCTOR_PASSWORD, NOW, OWNER, OWNER_PASSWORD, basic
+from tests.test_api import SESSION_SECRET
+from tests.test_publishing import FakePublisher
+
+SECRET_KEY = "k" * 40
+
+
+def make_video(path, seconds):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size=320x240:rate=10:duration={seconds}",
+                    "-pix_fmt", "yuv420p", str(path)], check=True, capture_output=True, timeout=120)
+    return path.read_bytes()
+
+
+def photo_bytes():
+    buffer = io.BytesIO()
+    Image.new("RGB", (800, 600), (120, 160, 110)).save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def client(session_factory, tmp_path):
+    class Drive:
+        def download(self, file_id):
+            raise AssertionError("uploads must not come from Drive")
+
+        def list_files(self, folder_id):
+            return []
+
+    upload_dir = str(tmp_path / "uploads")
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        codec=auth.SessionCodec(SESSION_SECRET), drive=MediaFiles(Drive(), upload_dir), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None), upload_dir=upload_dir, clock=lambda: NOW)
+    test_client = TestClient(create_app(deps))
+    test_client.headers.update(basic(INSTRUCTOR))
+    return test_client
+
+
+def test_a_photo_is_uploaded_and_read_back(client, session_factory, tmp_path):
+    response = client.post("/api/media/upload", files={"file": ("sunrise.jpg", photo_bytes(), "image/jpeg")})
+    assert response.status_code == 200 and response.json()["kind"] == "photo"
+    with session_factory() as session:
+        media = session.get(Media, response.json()["id"])
+        assert media.drive_file_id.startswith("upload:")
+        assert MediaFiles(None, str(tmp_path / "uploads")).download(media.drive_file_id) == photo_bytes()
+
+
+def test_a_video_of_twenty_seconds_or_less_is_accepted(client, tmp_path):
+    clip = make_video(tmp_path / "short.mp4", 3)
+    response = client.post("/api/media/upload", files={"file": ("short.mp4", clip, "video/mp4")})
+    assert response.status_code == 200 and response.json()["kind"] == "video"
+
+
+def test_a_video_longer_than_twenty_seconds_is_refused(client, tmp_path):
+    clip = make_video(tmp_path / "long.mp4", 25)
+    response = client.post("/api/media/upload", files={"file": ("long.mp4", clip, "video/mp4")})
+    assert response.status_code == 400
+    assert "20 seconds" in response.json()["detail"]
+
+
+def test_other_file_types_are_refused(client):
+    response = client.post("/api/media/upload", files={"file": ("notes.gif", b"GIF89a", "image/gif")})
+    assert response.status_code == 400
+
+
+def test_a_video_post_is_published_as_a_video_with_a_signed_link(session, tmp_path):
+    clip = make_video(tmp_path / "clip.mp4", 3)
+    folder = tmp_path / "uploads"
+    folder.mkdir()
+    (folder / "clip.mp4").write_bytes(clip)
+    session.add(Media(id=70, drive_file_id="upload:clip.mp4", sha256="d" * 64, width=320, height=240,
+                      kind="video", people_present=True, has_release=True))
+    session.add(Post(status="approved", platforms=["instagram"], caption="Come as you are.", hashtags=[],
+                     media_ids=[70], scheduled_at=utcnow() - timedelta(minutes=5)))
+    session.commit()
+    publisher = FakePublisher()
+    video_url_for = make_video_url_for("https://media.test", b"s" * 32, utcnow)
+    run_publishing(session, publisher, lambda post: "unused", utcnow(), dry_run=False, video_url_for=video_url_for)
+    _, _, url, media_type = publisher.calls[0]
+    assert media_type == "VIDEO" and url.startswith("https://media.test/videos/70?")
+
+
+def test_a_signed_video_link_works_only_for_its_video_and_until_it_expires():
+    url = sign_video("https://media.test", b"s" * 32, 70, NOW)
+    expires = int(url.split("exp=")[1].split("&")[0])
+    sig = url.split("sig=")[1]
+    assert verify_video(b"s" * 32, 70, expires, sig, NOW)
+    assert not verify_video(b"s" * 32, 71, expires, sig, NOW)
+    assert not verify_video(b"s" * 32, 70, expires, sig, NOW + timedelta(hours=2))

@@ -8,6 +8,8 @@ dependencies = [
     "pydantic",
     "apscheduler>=3.10,<4",
     "pillow",
+    "python-multipart",
+    "opencv-python-headless>=4.8,<5",
     "pypdf",
     "python-docx",
     "google-api-python-client",

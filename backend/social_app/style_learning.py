@@ -125,7 +125,7 @@ def score_styles(session: Session, together, drive, style: str | None = None) ->
     if not style:
         return {"scored": 0, "failed": 0, "reason": "no learned style yet"}
     scored = failed = 0
-    for media in session.scalars(select(Media).where(Media.score.is_not(None))).all():
+    for media in session.scalars(select(Media).where(Media.score.is_not(None), Media.kind == "photo")).all():
         if media.people_present and not media.has_release:
             continue
         try:
