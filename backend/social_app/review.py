@@ -42,6 +42,8 @@ def _set(post: Post, target: PostStatus, reason: str | None = None) -> None:
 def approve(session: Session, post: Post, actor: str) -> None:
     if post.status == PostStatus.NEEDS_HUMAN.value:
         raise ReviewError("this post is held for a human; resolve the reason before approving")
+    if post.scheduled_at is None:
+        raise ReviewError("set a publish date before approving this post")
     _set(post, PostStatus.APPROVED)
     session.add(AuditEntry(actor=actor, action="approve", target=f"post:{post.id}"))
     session.commit()
@@ -50,6 +52,7 @@ def approve(session: Session, post: Post, actor: str) -> None:
 def approve_month(session: Session, month: str, actor: str) -> int:
     """Approve every draft of a batch in one step. Posts held for a human are left alone."""
     drafts = session.scalars(select(Post).where(Post.status == PostStatus.DRAFT.value,
+                                                Post.scheduled_at.is_not(None),
                                                 Post.source_refs["batch"].as_string() == month)).all()
     for post in drafts:
         _set(post, PostStatus.APPROVED)
@@ -137,7 +140,8 @@ def auto_approve(session: Session, now: datetime) -> int:
     """Unflagged drafts the instructor has not acted on for the configured number of days become approved.
     Posts held for a human never do."""
     cutoff = now - timedelta(days=auto_approve_days(session))
-    stale = session.scalars(select(Post).where(Post.status == PostStatus.DRAFT.value, Post.updated_at <= cutoff)).all()
+    stale = session.scalars(select(Post).where(Post.status == PostStatus.DRAFT.value, Post.updated_at <= cutoff,
+                                               Post.scheduled_at.is_not(None))).all()
     for post in stale:
         _set(post, PostStatus.APPROVED)
         session.add(AuditEntry(actor="system", action="auto_approve", target=f"post:{post.id}"))

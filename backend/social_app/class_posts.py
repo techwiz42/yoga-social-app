@@ -96,7 +96,7 @@ def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id
     post = Post(
         status=PostStatus.NEEDS_HUMAN.value if held else PostStatus.DRAFT.value,
         platforms=["instagram"],
-        scheduled_at=local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None),
+        scheduled_at=None,  # the publish date is set on review; the class date is kept in source_refs
         caption=caption, hashtags=hashtags, media_ids=[media_id], flag_reason=held,
         source_refs={"batch": local.strftime("%Y-%m"), "kind": "class", "class_set_ids": list(dict.fromkeys(class_set_ids)),
                      "class_date": local.date().isoformat(), "post_type": "class_reminder",
@@ -132,7 +132,7 @@ def compose_single(session: Session, media_id: int, caption: str, hashtags: list
     post = Post(
         status=PostStatus.NEEDS_HUMAN.value if held else PostStatus.DRAFT.value,
         platforms=["instagram"],
-        scheduled_at=local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None),
+        scheduled_at=None,  # the publish date is set on review; the class date is kept in source_refs
         caption=caption, hashtags=[t.lstrip("#").strip() for t in hashtags if t.strip()][:10],
         media_ids=[media_id], flag_reason=held,
         source_refs={"batch": SINGLE_BATCH, "kind": "single", "post_type": "single"},

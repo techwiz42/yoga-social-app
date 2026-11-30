@@ -77,6 +77,7 @@ export function Review({ role }: { role: Role }) {
 
   if (posts === null) return <p>Loading…</p>;
   const waiting = posts.filter((p) => p.status === "draft").length;
+  const approvable = posts.filter((p) => p.status === "draft" && p.scheduled_at).length;
   const groups = groupByDay(posts);
 
   return (
@@ -89,10 +90,10 @@ export function Review({ role }: { role: Role }) {
         </select>
         <button
           className="primary"
-          disabled={waiting === 0}
-          onClick={() => act(() => api.approveMonth(month), `Approved ${waiting} posts.`)}
+          disabled={approvable === 0}
+          onClick={() => act(() => api.approveMonth(month), `Approved ${approvable} posts.`)}
         >
-          Approve all {waiting} waiting
+          Approve all {approvable} with a publish date
         </button>
         <button
           disabled={waiting === 0}
@@ -306,8 +307,11 @@ export function PostCard({ post, media, onAction }: CardProps) {
       <footer className="actions">
         {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
         {canEdit(post.status) && <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />}
-        {canApprove(post.status) && (
+        {canApprove(post.status) && post.scheduled_at && (
           <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>
+        )}
+        {canApprove(post.status) && !post.scheduled_at && (
+          <span className="muted">Set a publish date to approve this post.</span>
         )}
         {canEdit(post.status) && !editing && <button onClick={() => setEditing(true)}>Edit</button>}
         {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}

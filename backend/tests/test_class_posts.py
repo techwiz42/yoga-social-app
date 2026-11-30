@@ -36,7 +36,7 @@ def test_a_class_post_is_drafted_from_the_set_at_the_chosen_time(session, sessio
     post = compose(session, claude, [set_id], 1, datetime(2026, 12, 2, 18, 0), NOW)
     assert post.status == "draft" and post.platforms == ["instagram"]
     assert post.source_refs["batch"] == "2026-12" and post.source_refs["class_date"] == "2026-12-02"
-    assert post.scheduled_at == datetime(2026, 12, 3, 2, 0)  # 6 PM Pacific is 2 AM UTC the next day
+    assert post.scheduled_at is None  # no publish date until one is set on review
     payload = json.loads(api.calls[0]["messages"][0]["content"][0]["text"])
     assert payload["classes"][0]["title"] == "Morning mountain" and payload["time"] == "6:00 PM"
     assert payload["date"] == "Wednesday, December 2, 2026"

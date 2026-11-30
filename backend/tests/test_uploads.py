@@ -152,13 +152,18 @@ def test_a_removed_photo_leaves_the_library_and_an_upload_file_is_deleted(client
     assert not any((tmp_path / "uploads").glob("*.jpg"))
 
 
-def test_a_post_it_sends_a_draft_out_now(session, tmp_path):
-    from social_app.review import approve
-    from social_app.models import Post as _Post
+def test_a_draft_without_a_publish_date_cannot_be_approved(session):
+    from datetime import datetime as _datetime
 
-    post = _Post(status="draft", platforms=["instagram"], caption="Now.", hashtags=[], media_ids=[1])
+    from social_app.models import Post as _Post
+    from social_app.review import ReviewError, approve
+
+    post = _Post(status="draft", platforms=["instagram"], caption="Soon.", hashtags=[], media_ids=[1])
     session.add(post)
     session.commit()
+    with pytest.raises(ReviewError):
+        approve(session, post, "owner")
+    post.scheduled_at = _datetime(2026, 12, 5, 17, 0)
     approve(session, post, "owner")
     assert post.status == "approved"
 
