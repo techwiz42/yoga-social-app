@@ -83,3 +83,33 @@ def test_a_substitution_on_any_day_is_allowed(session, session_factory):
     claude, _ = make_claude(session_factory, [reply("A calm Monday practice.")])
     post = compose(session, claude, set_id, 1, datetime(2026, 12, 7, 18, 0), NOW)
     assert post.source_refs["class_date"] == "2026-12-07"
+
+
+def test_a_single_post_is_a_draft_with_its_own_caption_and_never_counts_as_a_month(session):
+    from datetime import datetime, timedelta
+
+    from social_app.class_posts import SINGLE_BATCH, compose_single
+    from social_app.models import Media, Post
+
+    session.add(Media(id=60, drive_file_id="upload:x.jpg", sha256="g" * 64, width=800, height=600, score=7.0,
+                      people_present=False, has_release=False))
+    session.commit()
+    when = datetime(2026, 12, 20, 9, 0)
+    post = compose_single(session, 60, "Come as you are.", ["#yoga"], when, when - timedelta(days=1))
+    assert post.status == "draft" and post.caption == "Come as you are." and post.hashtags == ["yoga"]
+    assert post.source_refs["batch"] == SINGLE_BATCH
+    assert session.get(Post, post.id).media_ids == [60]
+
+
+def test_a_single_post_with_a_health_claim_is_held_for_a_human(session):
+    from datetime import datetime, timedelta
+
+    from social_app.class_posts import compose_single
+    from social_app.models import Media
+
+    session.add(Media(id=61, drive_file_id="upload:y.jpg", sha256="h" * 64, width=800, height=600, score=7.0,
+                      people_present=False, has_release=False))
+    session.commit()
+    when = datetime(2026, 12, 20, 9, 0)
+    post = compose_single(session, 61, "This class will heal your back.", [], when, when - timedelta(days=1))
+    assert post.status == "needs_human" and post.flag_reason

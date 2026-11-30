@@ -94,6 +94,14 @@ class ClassPostBody(BaseModel):
     time: str = Field(pattern=r"^\d{2}:\d{2}$")
 
 
+class SinglePostBody(BaseModel):
+    media_id: int
+    caption: str = Field(min_length=1, max_length=2200)
+    hashtags: list[str] = Field(default_factory=list, max_length=10)
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str = Field(pattern=r"^\d{2}:\d{2}$")
+
+
 class DraftBody(BaseModel):
     year: int | None = None
     month: int | None = Field(default=None, ge=1, le=12)
@@ -437,6 +445,26 @@ def create_app(deps: AppDeps) -> FastAPI:
         except ClassPostError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
         session.add(AuditEntry(actor=user.role, action="compose_class_post", target=f"post:{post.id}"))
+        session.commit()
+        return _post_view(post)
+
+    @app.post("/api/posts/single")
+    def create_single_post(body: SinglePostBody, user: auth.User = Depends(get_user),
+                           session: Session = Depends(session_scope)):
+        """A post with its own photo or video and caption, not tied to a class."""
+        from datetime import datetime as _datetime
+
+        from .class_posts import ClassPostError, compose_single
+
+        try:
+            when = _datetime.fromisoformat(f"{body.date}T{body.time}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="date or time is not valid")
+        try:
+            post = compose_single(session, body.media_id, body.caption, body.hashtags, when, deps.clock())
+        except ClassPostError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        session.add(AuditEntry(actor=user.role, action="create_single_post", target=f"post:{post.id}"))
         session.commit()
         return _post_view(post)
 

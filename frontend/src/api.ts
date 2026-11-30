@@ -133,6 +133,8 @@ export const api = {
   suggestedDates: () => request<string[]>("GET", "/api/class-posts/suggested-dates"),
   createClassPost: (body: { class_set_id: number; media_id: number; date: string; time: string }) =>
     request<Post>("POST", "/api/class-posts", body),
+  createSinglePost: (body: { media_id: number; caption: string; hashtags: string[]; date: string; time: string }) =>
+    request<Post>("POST", "/api/posts/single", body),
   searchPhotos: (intention: string, n: number) =>
     request<{ id: number; notes: string; reason: string }[]>("POST", "/api/photos/search", { intention, n }),
   searchClassSets: (intention: string, n: number) =>
