@@ -22,16 +22,21 @@ function printSet(link: string) {
   document.body.appendChild(frame);
 }
 
+function todayLocal(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 export function CreatePost({ role }: { role: Role }) {
   const [intention, setIntention] = useState("");
   const [n, setN] = useState(5);
   const [sets, setSets] = useState<SetHit[] | null>(null);
   const [photos, setPhotos] = useState<PhotoHit[] | null>(null);
-  const [setId, setSetId] = useState<number | null>(null);
+  const [setIds, setSetIds] = useState<number[]>([]);
   const [photoId, setPhotoId] = useState<number | null>(null);
-  const [dates, setDates] = useState<string[]>([]);
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("18:00");
+  const [date, setDate] = useState(todayLocal());
+  const [time, setTime] = useState("");
   const [searching, setSearching] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [made, setMade] = useState<Post | null>(null);
@@ -39,17 +44,11 @@ export function CreatePost({ role }: { role: Role }) {
   const [draftMessage, setDraftMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [media, setMedia] = useState<MediaItem[]>([]);
 
-  useEffect(() => {
-    api.suggestedDates().then((d) => {
-      setDates(d);
-      setDate(d[0] ?? "");
-    }).catch((e) => setMessage({ tone: "error", text: errorText(e) }));
-  }, []);
 
   async function search() {
     setSearching(true);
     setMessage(null);
-    setSetId(null);
+    setSetIds([]);
     setPhotoId(null);
     try {
       const [setResult, photoResult] = await Promise.allSettled([
@@ -87,11 +86,11 @@ export function CreatePost({ role }: { role: Role }) {
   }
 
   async function draft() {
-    if (setId === null || photoId === null) return;
+    if (setIds.length === 0 || photoId === null) return;
     setDrafting(true);
     setDraftMessage(null);
     try {
-      const post = await api.createClassPost({ class_set_id: setId, media_id: photoId, date, time });
+      const post = await api.createClassPost({ class_set_ids: setIds, media_id: photoId, date, time });
       setMade(post);
       setDraftMessage({ tone: "info", text: "Drafted. It is in Review for approval." });
     } catch (e) {
@@ -121,9 +120,11 @@ export function CreatePost({ role }: { role: Role }) {
           <h3>Class sets</h3>
           <ol className="list">
             {sets.map((hit) => (
-              <li key={hit.id} className={`card choice ${setId === hit.id ? "selected" : ""}`}>
+              <li key={hit.id} className={`card choice ${setIds.includes(hit.id) ? "selected" : ""}`}>
                 <label>
-                  <input type="radio" name="set" checked={setId === hit.id} onChange={() => setSetId(hit.id)} />
+                  <input type="checkbox" checked={setIds.includes(hit.id)}
+                    onChange={() => setSetIds((current) => current.includes(hit.id)
+                      ? current.filter((id) => id !== hit.id) : [...current, hit.id])} />
                   <strong> {hit.title}</strong>
                 </label>
                 <p>{hit.reason}</p>
@@ -168,12 +169,7 @@ export function CreatePost({ role }: { role: Role }) {
               <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Class time" />
             </label>
           </div>
-          {dates.length > 0 && (
-            <p className="muted">Regular days: {dates.map((d) => (
-              <button key={d} className="chip" onClick={() => setDate(d)}>{d}</button>
-            ))}</p>
-          )}
-          <button className="primary" disabled={drafting || setId === null || photoId === null || !date || !time}
+          <button className="primary" disabled={drafting || setIds.length === 0 || photoId === null || !date || !time}
             onClick={draft}>
             {drafting ? "Drafting…" : "Draft the post"}
           </button>

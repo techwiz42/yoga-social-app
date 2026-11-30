@@ -69,7 +69,8 @@ export function PhotoLibrary({ selectedId, onSelect }: { selectedId: number | nu
                 <img src={`/api/media/${m.id}/thumbnail`} alt={`${m.kind === "video" ? "Video" : "Photo"} ${m.id}`} loading="lazy" />
                 <span className="small">{m.kind === "video" ? "Video" : "Photo"}</span>
               </button>
-              <button type="button" className="danger compact" onClick={() => remove(m.id)}>Remove</button>
+              <button type="button" className="photo-remove" aria-label={`Remove photo ${m.id}`} title="Remove from library"
+                onClick={() => remove(m.id)}>×</button>
             </div>
           ))}
         </div>

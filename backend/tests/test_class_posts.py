@@ -33,33 +33,33 @@ def test_the_suggested_dates_are_the_next_wednesdays_and_saturdays():
 def test_a_class_post_is_drafted_from_the_set_at_the_chosen_time(session, session_factory):
     set_id = seed(session)
     claude, api = make_claude(session_factory, [reply("Stand tall with us on Wednesday at 6:00 PM.")])
-    post = compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
+    post = compose(session, claude, [set_id], 1, datetime(2026, 12, 2, 18, 0), NOW)
     assert post.status == "draft" and post.platforms == ["instagram"]
     assert post.source_refs["batch"] == "2026-12" and post.source_refs["class_date"] == "2026-12-02"
     assert post.scheduled_at == datetime(2026, 12, 3, 2, 0)  # 6 PM Pacific is 2 AM UTC the next day
     payload = json.loads(api.calls[0]["messages"][0]["content"][0]["text"])
-    assert payload["class"]["title"] == "Morning mountain" and payload["time"] == "6:00 PM"
+    assert payload["classes"][0]["title"] == "Morning mountain" and payload["time"] == "6:00 PM"
     assert payload["date"] == "Wednesday, December 2, 2026"
 
 
 def test_a_caption_with_a_different_time_is_held_for_a_human(session, session_factory):
     set_id = seed(session)
     claude, _ = make_claude(session_factory, [reply("Join us at 8:00 PM.")])
-    post = compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
+    post = compose(session, claude, [set_id], 1, datetime(2026, 12, 2, 18, 0), NOW)
     assert post.status == "needs_human" and "20:00" in post.flag_reason
 
 
 def test_a_health_claim_is_held_for_a_human(session, session_factory):
     set_id = seed(session)
     claude, _ = make_claude(session_factory, [reply("This class will heal your back.")])
-    assert compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW).status == "needs_human"
+    assert compose(session, claude, [set_id], 1, datetime(2026, 12, 2, 18, 0), NOW).status == "needs_human"
 
 
 def test_a_photo_with_people_and_no_release_is_refused_before_any_model_call(session, session_factory):
     set_id = seed(session, people=True, released=False)
     claude, api = make_claude(session_factory, [])
     with pytest.raises(ClassPostError, match="asked not to appear"):
-        compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
+        compose(session, claude, [set_id], 1, datetime(2026, 12, 2, 18, 0), NOW)
     assert api.calls == []
 
 
@@ -67,21 +67,21 @@ def test_an_unreviewed_photo_is_refused(session, session_factory):
     set_id = seed(session, score=None)
     claude, _ = make_claude(session_factory, [])
     with pytest.raises(ClassPostError, match="not been reviewed"):
-        compose(session, claude, set_id, 1, datetime(2026, 12, 2, 18, 0), NOW)
+        compose(session, claude, [set_id], 1, datetime(2026, 12, 2, 18, 0), NOW)
 
 
 def test_a_time_that_has_passed_is_refused(session, session_factory):
     set_id = seed(session)
     claude, api = make_claude(session_factory, [])
     with pytest.raises(ClassPostError, match="already passed"):
-        compose(session, claude, set_id, 1, datetime(2026, 11, 1, 18, 0), NOW)
+        compose(session, claude, [set_id], 1, datetime(2026, 11, 1, 18, 0), NOW)
     assert api.calls == []
 
 
 def test_a_substitution_on_any_day_is_allowed(session, session_factory):
     set_id = seed(session)
     claude, _ = make_claude(session_factory, [reply("A calm Monday practice.")])
-    post = compose(session, claude, set_id, 1, datetime(2026, 12, 7, 18, 0), NOW)
+    post = compose(session, claude, [set_id], 1, datetime(2026, 12, 7, 18, 0), NOW)
     assert post.source_refs["class_date"] == "2026-12-07"
 
 
@@ -131,10 +131,10 @@ def test_the_class_writer_gets_the_voice_guide_and_not_the_class_specifics(sessi
                       people_present=False, has_release=False, notes="Mats on a wood floor."))
     session.commit()
     claude, api = make_claude(session_factory, [text_reply('{"caption": "Come as you are.", "hashtags": ["yoga"]}')])
-    compose(session, claude, 3, 20, datetime(2026, 12, 2, 17, 0), datetime(2026, 11, 1))
+    compose(session, claude, [3], 20, datetime(2026, 12, 2, 17, 0), datetime(2026, 11, 1))
     payload = _json.loads(api.calls[0]["messages"][0]["content"][0]["text"])
     assert payload["voice_guide"] == "Warm and short. No kriya names."
-    assert "poses" not in payload["class"] and "themes" not in payload["class"]
+    assert all("poses" not in c and "themes" not in c for c in payload["classes"])
     assert ACTIVE_VERSIONS["compose_class_post"] == "v2"
 
 
@@ -152,5 +152,27 @@ def test_a_class_caption_reply_without_json_is_asked_again(session, session_fact
         text_reply("Here is a caption for the class."),
         text_reply('{"caption": "Come as you are.", "hashtags": ["yoga"]}'),
     ])
-    post = compose(session, claude, 4, 21, datetime(2026, 12, 2, 18, 0), datetime(2026, 11, 1))
+    post = compose(session, claude, [4], 21, datetime(2026, 12, 2, 18, 0), datetime(2026, 11, 1))
     assert post.caption == "Come as you are." and len(api.calls) == 2
+
+
+def test_a_post_can_use_several_class_sets_and_its_publish_date_is_separate_from_the_class_date(session, session_factory):
+    from social_app.class_posts import compose, set_publish_date
+    from social_app.db import utcnow
+    from social_app.models import ClassSet, Media
+
+    for set_id, title in ((31, "Balance"), (32, "Breath")):
+        session.add(ClassSet(id=set_id, drive_file_id=f"cs{set_id}", title=title, content_hash=str(set_id) * 64,
+                             summary=f"About {title.lower()}.", themes=[], poses=[], intentions=[],
+                             summarized_at=utcnow()))
+    session.add(Media(id=31, drive_file_id="f31", sha256="p" * 64, width=800, height=600, score=7.0,
+                      people_present=False, has_release=False, notes="Mats."))
+    session.commit()
+    claude, api = make_claude(session_factory, [text_reply('{"caption": "Come as you are.", "hashtags": ["yoga"]}')])
+    post = compose(session, claude, [31, 32], 31, datetime(2026, 12, 2, 18, 0), datetime(2026, 11, 1))
+    payload = json.loads(api.calls[0]["messages"][0]["content"][0]["text"])
+    assert [c["title"] for c in payload["classes"]] == ["Balance", "Breath"]
+    assert post.source_refs["class_set_ids"] == [31, 32]
+    set_publish_date(session, post, datetime(2026, 11, 20, 9, 0), "owner")
+    assert post.scheduled_at == datetime(2026, 11, 20, 17, 0)
+    assert post.source_refs["class_date"] == "2026-12-02"

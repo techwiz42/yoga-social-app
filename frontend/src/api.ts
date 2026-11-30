@@ -131,8 +131,10 @@ export const api = {
   learnStyle: () => request<{ posts_read: number; photos_read: number }>("POST", "/api/jobs/learn-style"),
   classSets: () => request<{ id: number; title: string; summary: string }[]>("GET", "/api/class-sets"),
   suggestedDates: () => request<string[]>("GET", "/api/class-posts/suggested-dates"),
-  createClassPost: (body: { class_set_id: number; media_id: number; date: string; time: string }) =>
+  createClassPost: (body: { class_set_ids: number[]; media_id: number; date: string; time: string }) =>
     request<Post>("POST", "/api/class-posts", body),
+  setPublishDate: (id: number, date: string, time: string) =>
+    request<Post>("PUT", `/api/posts/${id}/publish-date`, { date, time }),
   deletePost: (id: number) => request<{ id: number; deleted: boolean }>("DELETE", `/api/posts/${id}`),
   deleteWaiting: (month: string) => request<{ deleted: number }>("POST", "/api/posts/delete-waiting", { month }),
   removeMedia: (id: number) => request<{ id: number; removed: boolean }>("DELETE", `/api/media/${id}`),

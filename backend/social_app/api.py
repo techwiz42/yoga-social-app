@@ -88,7 +88,7 @@ class SearchBody(BaseModel):
 
 
 class ClassPostBody(BaseModel):
-    class_set_id: int
+    class_set_ids: list[int] = Field(min_length=1, max_length=6)
     media_id: int
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     time: str = Field(pattern=r"^\d{2}:\d{2}$")
@@ -251,6 +251,30 @@ def create_app(deps: AppDeps) -> FastAPI:
         try:
             review.skip(session, post, user.role)
         except IllegalTransition as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        return _post_view(post)
+
+    class PublishDateBody(BaseModel):
+        date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+        time: str = Field(pattern=r"^\d{2}:\d{2}$")
+
+    @app.put("/api/posts/{post_id}/publish-date")
+    def set_publish_date_route(post_id: int, body: PublishDateBody, user: auth.User = Depends(get_user),
+                               session: Session = Depends(session_scope)):
+        """When the post goes out. The date of the class is kept separately."""
+        from datetime import datetime as _datetime
+
+        from .class_posts import set_publish_date
+        from .review import ReviewError
+
+        post = post_or_404(session, post_id)
+        try:
+            when = _datetime.fromisoformat(f"{body.date}T{body.time}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="date or time is not valid")
+        try:
+            set_publish_date(session, post, when, user.role)
+        except ReviewError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
         return _post_view(post)
 
@@ -455,7 +479,7 @@ def create_app(deps: AppDeps) -> FastAPI:
         except ValueError:
             raise HTTPException(status_code=400, detail="date or time is not valid")
         try:
-            post = compose(session, deps.claude, body.class_set_id, body.media_id, when, deps.clock())
+            post = compose(session, deps.claude, body.class_set_ids, body.media_id, when, deps.clock())
         except ClassPostError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
         session.add(AuditEntry(actor=user.role, action="compose_class_post", target=f"post:{post.id}"))

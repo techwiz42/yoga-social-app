@@ -9,6 +9,7 @@ import {
   formatHashtags,
   groupByDay,
   localTime,
+  pacificParts,
   parseHashtags,
   STATUS_LABEL,
 } from "../lib/posts";
@@ -134,6 +135,28 @@ export function Thumbnail({ id, alt }: { id: number; alt: string }) {
   return <img className="thumb" src={`/api/media/${id}/thumbnail`} alt={alt} loading="lazy" />;
 }
 
+function PublishDate({ post, onAction }: { post: Post; onAction: CardProps["onAction"] }) {
+  const current = post.scheduled_at ? pacificParts(post.scheduled_at) : { date: "", time: "" };
+  const [date, setDate] = useState(current.date);
+  const [time, setTime] = useState(current.time);
+  return (
+    <div className="publish-date">
+      <label className="field">Publish on
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Publish date" />
+      </label>
+      <label className="field">at
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Publish time" />
+      </label>
+      <button
+        disabled={!date || !time}
+        onClick={() => onAction(() => api.setPublishDate(post.id, date, time), "Publish date set.")}
+      >
+        Set publish date
+      </button>
+    </div>
+  );
+}
+
 function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promise<void> }) {
   const [status, setStatus] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -187,7 +210,10 @@ export function PostCard({ post, media, onAction }: CardProps) {
   return (
     <article className={`card status-${post.status}`}>
       <header className="card-head">
-        <span className="time">{post.scheduled_at ? localTime(post.scheduled_at) : "No time"}</span>
+        <span className="time">
+          {post.class_date ? `Class ${post.class_date}` : "No class date"}
+          {post.scheduled_at ? ` · publishes ${localTime(post.scheduled_at)}` : " · no publish time"}
+        </span>
         <span className="platforms">Instagram</span>
         <span className={`badge ${post.status}`}>{STATUS_LABEL[post.status]}</span>
       </header>
@@ -278,6 +304,7 @@ export function PostCard({ post, media, onAction }: CardProps) {
       )}
 
       <footer className="actions">
+        {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
         {canEdit(post.status) && <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />}
         {canApprove(post.status) && (
           <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>

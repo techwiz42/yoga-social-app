@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from . import prompts
 from .claude import Claude
 from .content_safety import flag_reason, release_problem, times_in
-from .models import ClassSet, Media, Post, Setting
+from .models import AuditEntry, ClassSet, Media, Post, Setting
 from .posts import PostStatus
 from .style_learning import style_notes
 
@@ -41,14 +41,15 @@ def _json_object(text: str) -> dict:
         raise ClassPostError(f"the model reply was not valid JSON: {exc}") from exc
 
 
-def compose(session: Session, claude: Claude, class_set_id: int, media_id: int, when: datetime, now: datetime) -> Post:
+def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id: int, when: datetime,
+            now: datetime) -> Post:
     """Draft one class post for a chosen set, photo and time. The caption comes from the set's summary; it goes into
     review as a draft, or is held for a human if it breaks a rule."""
     local = when.replace(tzinfo=PACIFIC)
     if local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None) <= now:
         raise ClassPostError("that time has already passed")
-    class_set = session.get(ClassSet, class_set_id)
-    if class_set is None:
+    class_sets = [session.get(ClassSet, set_id) for set_id in dict.fromkeys(class_set_ids)]
+    if not class_sets or any(row is None for row in class_sets):
         raise ClassPostError("class set not found")
     media = session.get(Media, media_id)
     if media is None:
@@ -64,7 +65,7 @@ def compose(session: Session, claude: Claude, class_set_id: int, media_id: int, 
     voice = session.get(Setting, "voice_guide")
     payload = {
         # Poses, themes and intentions are left out on purpose: the caption must not name the practice's specifics.
-        "class": {"title": class_set.title, "summary": class_set.summary},
+        "classes": [{"title": row.title, "summary": row.summary} for row in class_sets],
         "date": date_text, "time": time_text, "photo_notes": media.notes, "learned_style": style_notes(session),
         "voice_guide": voice.value_json if voice else "",
     }
@@ -73,7 +74,7 @@ def compose(session: Session, claude: Claude, class_set_id: int, media_id: int, 
     for attempt in range(2):
         reply = claude.complete(prompt="compose_class_post", prompt_version=version, system=system,
                                 content=[{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
-                                max_tokens=1500, refs={"class_set_id": class_set_id, "media_id": media_id,
+                                max_tokens=1500, refs={"class_set_ids": list(class_set_ids), "media_id": media_id,
                                                        "attempt": attempt + 1})
         try:
             data = _json_object(reply.text)
@@ -97,7 +98,7 @@ def compose(session: Session, claude: Claude, class_set_id: int, media_id: int, 
         platforms=["instagram"],
         scheduled_at=local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None),
         caption=caption, hashtags=hashtags, media_ids=[media_id], flag_reason=held,
-        source_refs={"batch": local.strftime("%Y-%m"), "kind": "class", "class_set_id": class_set_id,
+        source_refs={"batch": local.strftime("%Y-%m"), "kind": "class", "class_set_ids": list(dict.fromkeys(class_set_ids)),
                      "class_date": local.date().isoformat(), "post_type": "class_reminder",
                      "prompt_version": version},
     )
@@ -139,3 +140,14 @@ def compose_single(session: Session, media_id: int, caption: str, hashtags: list
     session.add(post)
     session.commit()
     return post
+
+
+def set_publish_date(session: Session, post: Post, publish_at: datetime, actor: str) -> None:
+    """The date the post goes out. It is separate from the date of the class it advertises."""
+    from .review import ReviewError
+
+    if post.status not in ("draft", "approved", "needs_human"):
+        raise ReviewError(f"a {post.status} post's publish date cannot be changed")
+    post.scheduled_at = publish_at.replace(tzinfo=ZoneInfo("America/Los_Angeles")).astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+    session.add(AuditEntry(actor=actor, action="set_publish_date", target=f"post:{post.id}"))
+    session.commit()

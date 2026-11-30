@@ -69,3 +69,13 @@ export function formatHashtags(tags: string[]): string {
 export function currentMonthKey(now: Date, timeZone = PACIFIC): string {
   return localDay(now.toISOString(), timeZone).slice(0, 7);
 }
+
+/** The stored publish time (UTC, sent without a zone marker) as Pacific date and time for the inputs. */
+export function pacificParts(iso: string): { date: string; time: string } {
+  const withZone = /[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: PACIFIC, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(withZone));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return { date: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };
+}
