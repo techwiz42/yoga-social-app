@@ -91,7 +91,7 @@ def swap_media(session: Session, post: Post, media_ids: list[int], actor: str) -
         media = session.get(Media, media_id)
         if media is None:
             raise ReviewError(f"photo {media_id} does not exist")
-        if media.score is None:
+        if media.score is None and media.kind != "video":
             raise ReviewError(f"photo {media_id} has not been scored yet")
     post.media_ids = list(media_ids)
     if post.status == PostStatus.APPROVED.value:

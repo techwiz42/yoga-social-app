@@ -126,3 +126,15 @@ def test_a_signed_video_link_works_only_for_its_post_and_until_it_expires():
     assert verify_video(b"s" * 32, 70, expires, sig, NOW)
     assert not verify_video(b"s" * 32, 71, expires, sig, NOW)
     assert not verify_video(b"s" * 32, 70, expires, sig, NOW + timedelta(hours=2))
+
+
+def test_an_uploaded_video_can_be_chosen_for_a_post_without_a_score(session):
+    from social_app.review import swap_media
+
+    session.add(Media(id=80, drive_file_id="upload:v.mp4", sha256="f" * 64, width=1080, height=1350,
+                      kind="video", score=None, people_present=True, has_release=True))
+    post = Post(status="draft", platforms=["instagram"], caption="Hi.", hashtags=[], media_ids=[1])
+    session.add(post)
+    session.commit()
+    swap_media(session, post, [80], "owner@example.com")
+    assert post.media_ids == [80]
