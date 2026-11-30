@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type MediaItem, type Post, type Role } from "../api";
+import { api, uploadMedia, type MediaItem, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
 import {
   canApprove,
@@ -134,7 +134,7 @@ export function Thumbnail({ id, alt }: { id: number; alt: string }) {
   return <img className="thumb" src={`/api/media/${id}/thumbnail`} alt={alt} loading="lazy" />;
 }
 
-function PostCard({ post, media, onAction }: CardProps) {
+export function PostCard({ post, media, onAction }: CardProps) {
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState(post.caption);
   const [tags, setTags] = useState(formatHashtags(post.hashtags));
@@ -239,6 +239,25 @@ function PostCard({ post, media, onAction }: CardProps) {
       )}
 
       <footer className="actions">
+        {canEdit(post.status) && (
+          <label className="upload">
+            Upload a video
+            <input
+              type="file"
+              accept="video/mp4,video/quicktime"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) {
+                  void onAction(async () => {
+                    const uploaded = await uploadMedia(file);
+                    await api.swapMedia(post.id, [uploaded.id]);
+                  }, "Video uploaded and attached.");
+                }
+              }}
+            />
+          </label>
+        )}
         {canApprove(post.status) && (
           <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>
         )}

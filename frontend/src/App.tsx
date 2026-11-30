@@ -70,7 +70,7 @@ export function App() {
         <button onClick={togglePause}>{paused ? "Resume posting" : "Pause all posting"}</button>
       </div>
       {tab === "review" && <Review role={me.role} />}
-      {tab === "create" && <CreatePost />}
+      {tab === "create" && <CreatePost role={me.role} />}
       {tab === "inbox" && <Inbox />}
       {tab === "settings" && <Settings role={me.role} />}
       {tab === "health" && me.role === "owner" && <Health paused={paused} />}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type Post } from "../api";
+import { api, ApiError, type MediaItem, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
-import { Thumbnail } from "./Review";
+import { PostCard, Thumbnail } from "./Review";
 import { PhotoLibrary } from "./PhotoLibrary";
 
 interface SetHit { id: number; title: string; reason: string; link: string }
@@ -22,7 +22,7 @@ function printSet(link: string) {
   document.body.appendChild(frame);
 }
 
-export function CreatePost() {
+export function CreatePost({ role }: { role: Role }) {
   const [intention, setIntention] = useState("");
   const [n, setN] = useState(5);
   const [sets, setSets] = useState<SetHit[] | null>(null);
@@ -37,6 +37,7 @@ export function CreatePost() {
   const [made, setMade] = useState<Post | null>(null);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [draftMessage, setDraftMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [media, setMedia] = useState<MediaItem[]>([]);
 
   useEffect(() => {
     api.suggestedDates().then((d) => {
@@ -63,6 +64,25 @@ export function CreatePost() {
       if (errors.length > 0) setMessage({ tone: "error", text: errors.join(" ") });
     } finally {
       setSearching(false);
+    }
+  }
+
+  useEffect(() => {
+    api.media().then(setMedia).catch((e: unknown) => setDraftMessage({ tone: "error", text: errorText(e) }));
+  }, []);
+
+  async function cardAction(action: () => Promise<unknown>, done: string) {
+    try {
+      await action();
+      setDraftMessage({ tone: "info", text: done });
+      setMedia(await api.media());
+      if (made) {
+        const month = date.slice(0, 7);
+        const current = (await api.posts(month)).find((p) => p.id === made.id);
+        setMade(current ?? null);
+      }
+    } catch (e) {
+      setDraftMessage({ tone: "error", text: errorText(e) });
     }
   }
 
@@ -161,34 +181,14 @@ export function CreatePost() {
         </div>
       )}
 
-      {(photoId !== null || made) && (
+      {made && (
+        <PostCard post={made} role={role} media={media} onAction={cardAction} />
+      )}
+      {!made && photoId !== null && (
         <div className="card ig-preview">
-          <h3>Preview as it will be posted</h3>
-          {made ? (
-            <img
-              className="thumb"
-              src={`/api/posts/${made.id}/image`}
-              alt={`Post preview ${made.id}`}
-              onError={(event) => {
-                event.currentTarget.replaceWith(Object.assign(document.createElement("video"), {
-                  className: "thumb",
-                  controls: true,
-                  src: `/api/posts/${made.id}/video`,
-                }));
-              }}
-            />
-          ) : (
-            photoId !== null && <Thumbnail id={photoId} alt={`Photo ${photoId}`} />
-          )}
-          {made ? (
-            <>
-              <p className="caption">{made.caption}</p>
-              {made.hashtags.length > 0 && <p className="tags">{made.hashtags.map((t) => `#${t}`).join(" ")}</p>}
-              {made.flag_reason && <p className="flag">Held: {made.flag_reason}</p>}
-            </>
-          ) : (
-            <p className="muted">The caption is drafted from the class set when you press Draft.</p>
-          )}
+          <h3>Preview</h3>
+          <Thumbnail id={photoId} alt={`Photo ${photoId}`} />
+          <p className="muted">The caption is drafted from the class set when you press Draft the post.</p>
         </div>
       )}
     </section>
