@@ -98,13 +98,14 @@ def save_upload(session: Session, upload_dir: str, filename: str, data: bytes, n
     if suffix in VIDEO_EXTENSIONS:
         path.write_bytes(data)
         try:
-            duration, width, height = video_size(path)
+            duration, _, _ = video_size(path)
+            if duration <= 0:
+                raise UploadError("the video has no length; try exporting it again")
+            trim_to_limit(path)
+            _, width, height = video_size(path)
         except UploadError:
             path.unlink(missing_ok=True)
             raise
-        if duration <= 0 or duration > MAX_VIDEO_SECONDS:
-            path.unlink(missing_ok=True)
-            raise UploadError(f"the video must be {int(MAX_VIDEO_SECONDS)} seconds or less")
         kind = "video"
     else:
         try:
@@ -121,3 +122,61 @@ def save_upload(session: Session, upload_dir: str, filename: str, data: bytes, n
     session.add(media)
     session.commit()
     return media
+
+
+def _run_ffmpeg(args: list[str]) -> None:
+    result = subprocess.run(["ffmpeg", "-v", "error", "-y", *args], capture_output=True, text=True, timeout=600)
+    if result.returncode != 0:
+        raise UploadError(f"the video could not be processed: {result.stderr.strip()[-200:]}")
+
+
+def trim_to_limit(path: Path) -> None:
+    """Cut the video to MAX_VIDEO_SECONDS, re-encoding so the cut is exact. Shorter videos are left alone."""
+    duration, _, _ = video_size(path)
+    if duration <= MAX_VIDEO_SECONDS:
+        return
+    trimmed = path.with_name(path.stem + ".trim" + path.suffix)
+    _run_ffmpeg(["-i", str(path), "-t", str(int(MAX_VIDEO_SECONDS)), "-c:v", "libx264", "-preset", "veryfast",
+                 "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", str(trimmed)])
+    trimmed.replace(path)
+
+
+def render_post_video(source: Path, caption: str, font_path: str, out: Path) -> None:
+    """The clip as it will be published: cropped to 4:5, cut to the limit, with the headline panel over the whole of it."""
+    from PIL import Image
+
+    from .post_image import headline_panel
+
+    with tempfile.TemporaryDirectory() as folder:
+        frame_path = Path(folder) / "frame.jpg"
+        _run_ffmpeg(["-ss", "0.5", "-i", str(source), "-frames:v", "1", str(frame_path)])
+        frame = Image.open(frame_path).convert("RGB")
+        panel = headline_panel(caption, font_path, frame)
+        args = ["-i", str(source)]
+        if panel is None:
+            filters = "[0:v]scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350[out]"
+        else:
+            panel_path = Path(folder) / "panel.png"
+            panel_path.write_bytes(panel)
+            args += ["-i", str(panel_path)]
+            filters = ("[0:v]scale=1080:1350:force_original_aspect_ratio=increase,crop=1080:1350[base];"
+                       "[base][1:v]overlay=0:0[out]")
+        _run_ffmpeg([*args, "-filter_complex", filters, "-map", "[out]", "-map", "0:a?",
+                     "-t", str(int(MAX_VIDEO_SECONDS)), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", str(out)])
+
+
+def post_video_bytes(media: Media, caption: str, upload_dir: str, font_path: str) -> bytes:
+    """The video as this post will publish it. Rendered once per caption and cached on the server."""
+    import hashlib as _hashlib
+
+    source = Path(upload_dir) / media.drive_file_id[len(UPLOAD_PREFIX):]
+    key = _hashlib.sha256(f"{media.sha256}|{caption}|{font_path}".encode("utf-8")).hexdigest()
+    cache = Path(upload_dir) / "rendered"
+    cache.mkdir(parents=True, exist_ok=True)
+    out = cache / f"{key}.mp4"
+    if not out.exists():
+        partial = cache / f"{key}.partial.mp4"
+        render_post_video(source, caption, font_path, partial)
+        partial.replace(out)
+    return out.read_bytes()

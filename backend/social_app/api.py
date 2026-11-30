@@ -144,7 +144,7 @@ _post_images = _RenderedImages()
 def create_app(deps: AppDeps) -> FastAPI:
     app = FastAPI(title="social-app", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(build_router(deps.session_factory, deps.drive, deps.image_url_secret, deps.clock,
-                                    font_path=deps.font_path))
+                                    font_path=deps.font_path, upload_dir=deps.upload_dir))
 
     def session_scope():
         with deps.session_factory() as session:
@@ -362,6 +362,18 @@ def create_app(deps: AppDeps) -> FastAPI:
         except UploadError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         return {"id": media.id, "kind": media.kind, "width": media.width, "height": media.height}
+
+    @app.get("/api/posts/{post_id}/video")
+    def post_video(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        """The video as this post will publish it, with its headline, for the review screens."""
+        from .media_store import post_video_bytes
+
+        post = session.get(Post, post_id)
+        media = session.get(Media, post.media_ids[0]) if post and post.media_ids else None
+        if media is None or media.kind != "video" or not deps.font_path or not deps.upload_dir:
+            raise HTTPException(status_code=404, detail="video not found")
+        data = post_video_bytes(media, post.caption, deps.upload_dir, deps.font_path)
+        return Response(content=data, media_type="video/mp4", headers={"Cache-Control": "private, max-age=300"})
 
     @app.get("/api/media/{media_id}/file")
     def media_file(media_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):

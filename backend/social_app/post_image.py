@@ -98,3 +98,25 @@ def render_post_image(photo: bytes, caption: str, font_path: str) -> bytes:
     buffer = io.BytesIO()
     base.convert("RGB").save(buffer, format="JPEG", quality=90)
     return buffer.getvalue()
+
+
+def headline_panel(caption: str, font_path: str, frame: Image.Image) -> bytes | None:
+    """A transparent 1080x1350 PNG holding only the headline panel, placed away from faces and detail in `frame`.
+    None when the caption has no headline."""
+    headline = headline_for(caption)
+    if not headline:
+        return None
+    font = ImageFont.truetype(font_path, FONT_SIZE)
+    lines = _wrap(headline, font, WIDTH - 2 * MARGIN - 2 * PADDING)
+    line_height = font.getbbox("Ay")[3] + LINE_SPACING
+    panel_height = len(lines) * line_height - LINE_SPACING + 2 * PADDING
+    base = frame.convert("RGBA").resize((WIDTH, HEIGHT), Image.LANCZOS)
+    x1, y1, x2, y2 = choose_panel_position(base, (MARGIN, MARGIN, WIDTH - MARGIN, MARGIN + panel_height))
+    layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    draw.rounded_rectangle((x1, y1, x2, y2), radius=28, fill=PANEL + (235,))
+    for index, line in enumerate(lines):
+        draw.text((x1 + PADDING, y1 + PADDING + index * line_height), line, font=font, fill=INK)
+    buffer = io.BytesIO()
+    layer.save(buffer, format="PNG")
+    return buffer.getvalue()

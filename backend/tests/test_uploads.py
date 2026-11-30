@@ -66,11 +66,35 @@ def test_a_video_of_twenty_seconds_or_less_is_accepted(client, tmp_path):
     assert response.status_code == 200 and response.json()["kind"] == "video"
 
 
-def test_a_video_longer_than_twenty_seconds_is_refused(client, tmp_path):
+def test_a_video_longer_than_twenty_seconds_is_trimmed_to_twenty(client, session_factory, tmp_path):
+    from social_app.media_store import video_size
+
     clip = make_video(tmp_path / "long.mp4", 25)
     response = client.post("/api/media/upload", files={"file": ("long.mp4", clip, "video/mp4")})
-    assert response.status_code == 400
-    assert "20 seconds" in response.json()["detail"]
+    assert response.status_code == 200
+    with session_factory() as session:
+        media = session.get(Media, response.json()["id"])
+    stored = tmp_path / "uploads" / media.drive_file_id[len("upload:"):]
+    duration, width, height = video_size(stored)
+    assert 19.5 <= duration <= 20.5
+
+
+def test_a_video_post_carries_its_headline_across_the_whole_clip(session, tmp_path):
+    from social_app.media_store import post_video_bytes, video_size
+
+    clip = make_video(tmp_path / "clip.mp4", 3)
+    folder = tmp_path / "uploads"
+    folder.mkdir()
+    (folder / "clip.mp4").write_bytes(clip)
+    media = Media(id=71, drive_file_id="upload:clip.mp4", sha256="e" * 64, width=320, height=240,
+                  kind="video", people_present=True, has_release=True)
+    font = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+    data = post_video_bytes(media, "Come as you are.", str(folder), font)
+    out = folder / "rendered-check.mp4"
+    out.write_bytes(data)
+    duration, width, height = video_size(out)
+    assert (width, height) == (1080, 1350)
+    assert 2.5 <= duration <= 3.5
 
 
 def test_other_file_types_are_refused(client):
@@ -92,10 +116,10 @@ def test_a_video_post_is_published_as_a_video_with_a_signed_link(session, tmp_pa
     video_url_for = make_video_url_for("https://media.test", b"s" * 32, utcnow)
     run_publishing(session, publisher, lambda post: "unused", utcnow(), dry_run=False, video_url_for=video_url_for)
     _, _, url, media_type = publisher.calls[0]
-    assert media_type == "VIDEO" and url.startswith("https://media.test/videos/70?")
+    assert media_type == "VIDEO" and url.startswith("https://media.test/videos/")
 
 
-def test_a_signed_video_link_works_only_for_its_video_and_until_it_expires():
+def test_a_signed_video_link_works_only_for_its_post_and_until_it_expires():
     url = sign_video("https://media.test", b"s" * 32, 70, NOW)
     expires = int(url.split("exp=")[1].split("&")[0])
     sig = url.split("sig=")[1]

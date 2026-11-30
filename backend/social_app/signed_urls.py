@@ -59,22 +59,22 @@ def make_post_image_url_for(base_url: str, secret: bytes, clock: Callable[[], da
     return image_url_for
 
 
-def _video_signature(secret: bytes, media_id: int, expires: int) -> str:
-    return hmac.new(secret, f"video|{media_id}|{expires}".encode("utf-8"), hashlib.sha256).hexdigest()
+def _video_signature(secret: bytes, post_id: int, expires: int) -> str:
+    return hmac.new(secret, f"post-video|{post_id}|{expires}".encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def sign_video(base_url: str, secret: bytes, media_id: int, now: datetime) -> str:
+def sign_video(base_url: str, secret: bytes, post_id: int, now: datetime) -> str:
     expires = int((now + URL_LIFETIME).replace(tzinfo=timezone.utc).timestamp())
-    return f"{base_url.rstrip('/')}/videos/{media_id}?exp={expires}&sig={_video_signature(secret, media_id, expires)}"
+    return f"{base_url.rstrip('/')}/videos/{post_id}?exp={expires}&sig={_video_signature(secret, post_id, expires)}"
 
 
-def verify_video(secret: bytes, media_id: int, expires: int, sig: str, now: datetime) -> bool:
+def verify_video(secret: bytes, post_id: int, expires: int, sig: str, now: datetime) -> bool:
     if int(now.replace(tzinfo=timezone.utc).timestamp()) > expires:
         return False
-    return hmac.compare_digest(_video_signature(secret, media_id, expires), sig)
+    return hmac.compare_digest(_video_signature(secret, post_id, expires), sig)
 
 
 def make_video_url_for(base_url: str, secret: bytes, clock: Callable[[], datetime]) -> Callable:
     def video_url_for(post) -> str:
-        return sign_video(base_url, secret, post.media_ids[0], clock())
+        return sign_video(base_url, secret, post.id, clock())
     return video_url_for

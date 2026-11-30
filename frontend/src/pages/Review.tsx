@@ -170,7 +170,7 @@ function PostCard({ post, media, onAction }: CardProps) {
 
       <div className="ig-preview">
         {first?.kind === "video" && (
-          <video className="thumb" controls preload="metadata" src={`/api/media/${first.id}/file`} />
+          <video className="thumb" controls preload="metadata" src={`/api/posts/${post.id}/video`} />
         )}
         {first && first.kind !== "video" && (
           <img
