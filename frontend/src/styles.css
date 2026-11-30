@@ -128,3 +128,5 @@ button.danger:hover { background: #991b1b; }
 .photo-remove { position: absolute; right: 8px; bottom: 8px; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 16px; line-height: 24px; cursor: pointer; }
 .photo-remove:hover { background: #b91c1c; }
 .publish-date { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+
+button.icon, .icon-button { width: 36px; height: 36px; padding: 0; font-size: 1.1rem; line-height: 34px; text-align: center; display: inline-flex; align-items: center; justify-content: center; }

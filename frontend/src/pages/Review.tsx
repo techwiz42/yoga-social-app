@@ -178,8 +178,8 @@ function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promi
 
   return (
     <span className="upload-status">
-      <label className="upload">
-        {busy ? "Uploading…" : "Upload a video"}
+      <label className="upload icon-button" aria-label="Upload a video" title="Upload a video">
+        {busy ? "…" : "⬆"}
         <input
           type="file"
           accept=".mp4,.mov,video/mp4,video/quicktime"
@@ -300,17 +300,21 @@ export function PostCard({ post, media, onAction }: CardProps) {
         </div>
       )}
 
+      {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
       <footer className="actions">
-        {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
-        {canEdit(post.status) && <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />}
+        {canEdit(post.status) && !editing && (
+          <button className="icon" aria-label="Edit" title="Edit" onClick={() => setEditing(true)}>✎</button>
+        )}
+        {canEdit(post.status) && (
+          <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />
+        )}
+        {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}
         {canApprove(post.status) && post.scheduled_at && (
           <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>
         )}
         {canApprove(post.status) && !post.scheduled_at && (
           <span className="muted">Set a publish date to approve this post.</span>
         )}
-        {canEdit(post.status) && !editing && <button onClick={() => setEditing(true)}>Edit</button>}
-        {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}
         {!["scheduled", "published"].includes(post.status) && (
           <button
             className="danger"
