@@ -74,7 +74,10 @@ export function SinglePost() {
       {made && (
         <div className="ig-preview">
           <h4>Preview as it will be posted</h4>
-          {made.media_ids.length > 0 && (
+          {made.media_ids.length > 0 && media.find((m) => m.id === made.media_ids[0])?.kind === "video" && (
+            <video className="thumb" controls preload="metadata" src={`/api/posts/${made.id}/video`} />
+          )}
+          {made.media_ids.length > 0 && media.find((m) => m.id === made.media_ids[0])?.kind !== "video" && (
             <img className="thumb" src={`/api/posts/${made.id}/image`} alt={`Post preview ${made.id}`} />
           )}
           {made.flag_reason && <p className="flag">Held: {made.flag_reason}</p>}
