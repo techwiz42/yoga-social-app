@@ -8,18 +8,8 @@ interface SetHit { id: number; title: string; reason: string; link: string }
 interface PhotoHit { id: number; notes: string; reason: string }
 
 function printSet(link: string) {
-  const frame = document.createElement("iframe");
-  frame.style.position = "fixed";
-  frame.style.width = "0";
-  frame.style.height = "0";
-  frame.style.border = "0";
-  frame.src = link;
-  frame.onload = () => {
-    frame.contentWindow?.focus();
-    frame.contentWindow?.print();
-    setTimeout(() => frame.remove(), 60000);
-  };
-  document.body.appendChild(frame);
+  // Open the set in its own tab. Printing from a hidden frame is ignored by most PDF viewers.
+  window.open(link, "_blank", "noopener");
 }
 
 function todayLocal(): string {
