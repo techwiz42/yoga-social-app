@@ -57,6 +57,11 @@ def next_month(today: date) -> tuple[int, int]:
     return (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
 
 
+def _optional_setting(session: Session, key: str, default):
+    row = session.get(Setting, key)
+    return default if row is None else row.value_json
+
+
 def _setting(session: Session, key: str):
     row = session.get(Setting, key)
     if row is None:
@@ -84,7 +89,7 @@ def _payload(session: Session, year: int, month: int) -> dict:
         ],
         "media": [{"id": m.id, "score": m.score, "style_fit": m.style_fit, "notes": m.notes} for m in eligible],
         "voice_guide": _setting(session, "voice_guide"),
-        "approved_examples": _setting(session, "approved_examples")[:MAX_EXAMPLES],
+        "approved_examples": _optional_setting(session, "approved_examples", [])[:MAX_EXAMPLES],
         "learned_style": style_notes(session),
     }, {m.id for m in eligible}, {c.date for c in classes}
 

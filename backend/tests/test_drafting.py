@@ -141,3 +141,12 @@ def test_the_batch_is_audited(session, session_factory):
     draft_month(session, claude, 2026, 12)
     entry = session.scalars(select(AuditEntry).where(AuditEntry.action == "draft_batch")).one()
     assert entry.detail_json == {"created": 1, "flagged": 0, "prompt_version": "v1"}
+
+
+def test_drafting_runs_without_approved_examples(session, session_factory):
+    from social_app.drafting import _payload
+
+    session.add(Setting(key="voice_guide", value_json="Warm and short."))
+    session.commit()
+    payload, _, _ = _payload(session, 2026, 12)
+    assert payload["approved_examples"] == []
