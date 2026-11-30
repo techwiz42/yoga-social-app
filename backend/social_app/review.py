@@ -65,6 +65,31 @@ def skip(session: Session, post: Post, actor: str) -> None:
     session.commit()
 
 
+DELETABLE = (PostStatus.DRAFT.value, PostStatus.NEEDS_HUMAN.value, PostStatus.APPROVED.value,
+             PostStatus.FAILED.value, PostStatus.SKIPPED.value)
+
+
+def delete_post(session: Session, post: Post, actor: str) -> None:
+    """Remove a post from the lists. It is skipped first, so it can never go out. Posts that are scheduled or already
+    published are not deleted here: they must be dealt with on Instagram."""
+    if post.status not in DELETABLE:
+        raise ReviewError(f"a {post.status} post cannot be deleted here")
+    if post.status != PostStatus.SKIPPED.value:
+        _set(post, PostStatus.SKIPPED)
+    post.hidden = True
+    session.add(AuditEntry(actor=actor, action="delete_post", target=f"post:{post.id}"))
+    session.commit()
+
+
+def delete_waiting(session: Session, month: str, actor: str) -> int:
+    """Delete every draft of a month that is waiting for approval. Other posts are left alone."""
+    drafts = session.scalars(select(Post).where(Post.status == PostStatus.DRAFT.value, Post.hidden.is_(False),
+                                                Post.source_refs["batch"].as_string() == month)).all()
+    for post in drafts:
+        delete_post(session, post, actor)
+    return len(drafts)
+
+
 def edit(session: Session, post: Post, caption: str, hashtags: list[str], actor: str) -> None:
     if post.status not in (PostStatus.DRAFT.value, PostStatus.APPROVED.value, PostStatus.NEEDS_HUMAN.value):
         raise ReviewError(f"a {post.status} post cannot be edited")

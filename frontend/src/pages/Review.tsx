@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, uploadMedia, type MediaItem, type Post, type Role } from "../api";
+import { api, type MediaItem, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
 import {
   canApprove,
@@ -78,31 +78,9 @@ export function Review({ role }: { role: Role }) {
   const waiting = posts.filter((p) => p.status === "draft").length;
   const groups = groupByDay(posts);
 
-  async function upload(file: File) {
-    try {
-      await uploadMedia(file);
-      setMessage({ tone: "info", text: `Uploaded ${file.name}.` });
-      await load();
-    } catch (e) {
-      setMessage({ tone: "error", text: e instanceof Error ? e.message : "Upload failed." });
-    }
-  }
-
   return (
     <section>
       <div className="toolbar">
-        <label className="upload">
-          Upload a photo or video
-          <input
-            type="file"
-            accept="image/jpeg,image/png,video/mp4,video/quicktime"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void upload(file);
-              e.target.value = "";
-            }}
-          />
-        </label>
         <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
           {months.map((m) => (
             <option key={m} value={m}>{monthLabel(m)}</option>
@@ -114,6 +92,15 @@ export function Review({ role }: { role: Role }) {
           onClick={() => act(() => api.approveMonth(month), `Approved ${waiting} posts.`)}
         >
           Approve all {waiting} waiting
+        </button>
+        <button
+          disabled={waiting === 0}
+          onClick={() => {
+            if (window.confirm(`Delete ${waiting} waiting posts for ${monthLabel(month)}? They will be removed from the lists.`))
+              void act(() => api.deleteWaiting(month), `Deleted ${waiting} posts.`);
+          }}
+        >
+          Delete all {waiting} waiting
         </button>
       </div>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
@@ -256,6 +243,16 @@ function PostCard({ post, media, onAction }: CardProps) {
         )}
         {canEdit(post.status) && !editing && <button onClick={() => setEditing(true)}>Edit</button>}
         {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}
+        {!["scheduled", "published"].includes(post.status) && (
+          <button
+            onClick={() => {
+              if (window.confirm("Delete this post? It will be removed from the lists and will not go out."))
+                void onAction(() => api.deletePost(post.id), "Deleted.");
+            }}
+          >
+            Delete
+          </button>
+        )}
         {canSkip(post.status) && <button onClick={() => onAction(() => api.skip(post.id), "Skipped.")}>Skip</button>}
       </footer>
     </article>

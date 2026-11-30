@@ -42,6 +42,7 @@ class Post(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     status: Mapped[str] = mapped_column(String(20), index=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     platforms: Mapped[list[str]] = mapped_column(JSON, default=list)
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     caption: Mapped[str] = mapped_column(Text, default="")

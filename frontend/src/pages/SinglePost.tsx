@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type MediaItem, type Post } from "../api";
+import { api, ApiError, uploadMedia, type MediaItem, type Post } from "../api";
 import { errorText, Notice } from "../components";
 
 function tomorrowAtNine(): { date: string; time: string } {
@@ -36,6 +36,16 @@ export function SinglePost() {
     }
   }
 
+  async function upload(file: File) {
+    setError(null);
+    try {
+      await uploadMedia(file);
+      setMedia(await api.media());
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : errorText(e));
+    }
+  }
+
   async function postNow() {
     if (!made) return;
     setError(null);
@@ -67,9 +77,23 @@ export function SinglePost() {
     <section className="card">
       <h3>Single post</h3>
       <p className="muted">A post with its own photo or video and caption, not tied to a class. It goes into review as a draft.</p>
-      <button type="button" onClick={() => setShowLibrary(!showLibrary)}>
-        {showLibrary ? "Hide photo library" : `Show photo library (${choices.length})`}
-      </button>
+      <div className="toolbar">
+        <button type="button" onClick={() => setShowLibrary(!showLibrary)}>
+          {showLibrary ? "Hide photo library" : `Show photo library (${choices.length})`}
+        </button>
+        <label className="upload">
+          Upload a photo or video
+          <input
+            type="file"
+            accept="image/jpeg,image/png,video/mp4,video/quicktime"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void upload(file);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </div>
       {showLibrary && (
         <div className="photo-grid" role="listbox" aria-label="Choose a photo or video">
           {choices.map((m) => (

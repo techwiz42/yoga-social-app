@@ -208,9 +208,23 @@ def create_app(deps: AppDeps) -> FastAPI:
 
     @app.get("/api/posts")
     def list_posts(month: str, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
-        posts = session.scalars(select(Post).where(Post.source_refs["batch"].as_string() == month)
+        posts = session.scalars(select(Post).where(Post.source_refs["batch"].as_string() == month,
+                                                   Post.hidden.is_(False))
                                 .order_by(Post.scheduled_at, Post.id)).all()
         return [_post_view(p) for p in posts]
+
+    @app.post("/api/posts/delete-waiting")
+    def delete_waiting(body: MonthBody, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        return {"deleted": review.delete_waiting(session, body.month, user.role)}
+
+    @app.delete("/api/posts/{post_id}")
+    def delete_post(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
+        post = post_or_404(session, post_id)
+        try:
+            review.delete_post(session, post, user.role)
+        except review.ReviewError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        return {"id": post_id, "deleted": True}
 
     @app.post("/api/posts/approve-month")
     def approve_month(body: MonthBody, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):

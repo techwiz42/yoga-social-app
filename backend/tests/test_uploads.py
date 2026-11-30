@@ -161,3 +161,27 @@ def test_a_post_it_sends_a_draft_out_now(session, tmp_path):
     session.commit()
     approve(session, post, "owner")
     assert post.status == "approved"
+
+
+def test_delete_waiting_removes_drafts_for_the_month_and_leaves_approved_posts(session):
+    from social_app.models import Post as _Post
+    from social_app.review import delete_post, delete_waiting
+
+    session.add_all([
+        _Post(status="draft", platforms=["instagram"], caption="a", hashtags=[], media_ids=[1],
+              source_refs={"batch": "2026-12"}),
+        _Post(status="approved", platforms=["instagram"], caption="b", hashtags=[], media_ids=[1],
+              source_refs={"batch": "2026-12"}),
+    ])
+    session.commit()
+    assert delete_waiting(session, "2026-12", "owner") == 1
+    rows = {p.caption: p for p in session.query(_Post).all()}
+    assert rows["a"].hidden is True and rows["a"].status == "skipped"
+    assert rows["b"].hidden is False and rows["b"].status == "approved"
+    scheduled = _Post(status="scheduled", platforms=["instagram"], caption="c", hashtags=[], media_ids=[1],
+                      source_refs={"batch": "2026-12"})
+    session.add(scheduled)
+    session.commit()
+    from social_app.review import ReviewError
+    with pytest.raises(ReviewError):
+        delete_post(session, scheduled, "owner")
