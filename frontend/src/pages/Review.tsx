@@ -184,13 +184,16 @@ function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promi
     <span className="upload-status">
       <label className="upload icon-button" aria-label="Upload a video" title="Upload a video">
         {busy ? "…" : (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          <svg width="30" height="24" viewBox="0 0 32 24" fill="none" stroke="currentColor" strokeWidth="2"
             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="3" y="7" width="18" height="13" rx="2" />
-            <line x1="7" y1="7" x2="7" y2="20" />
-            <line x1="17" y1="7" x2="17" y2="20" />
-            <line x1="12" y1="16" x2="12" y2="10" />
-            <polyline points="9.5,12.5 12,10 14.5,12.5" />
+            <line x1="7" y1="21" x2="7" y2="4" />
+            <polyline points="2.5,8.5 7,4 11.5,8.5" />
+            <circle cx="22" cy="12" r="8" />
+            <circle cx="22" cy="12" r="2.5" />
+            <circle cx="22" cy="6.5" r="1" fill="currentColor" />
+            <circle cx="27.5" cy="12" r="1" fill="currentColor" />
+            <circle cx="22" cy="17.5" r="1" fill="currentColor" />
+            <circle cx="16.5" cy="12" r="1" fill="currentColor" />
           </svg>
         )}
         <input
