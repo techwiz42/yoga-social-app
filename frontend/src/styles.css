@@ -109,3 +109,8 @@ select { width: auto; max-width: 100%; }
 .thumb { display: block; width: 100%; max-width: 300px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; background: var(--line); margin: 8px 0; }
 .ig-preview { max-width: 320px; }
 .ig-preview .caption { margin-top: 8px; }
+
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 8px 0; max-height: 360px; overflow-y: auto; }
+.photo-choice { display: flex; flex-direction: column; align-items: stretch; padding: 4px; border: 2px solid transparent; background: var(--card, #fff); border-radius: 10px; cursor: pointer; text-align: center; }
+.photo-choice img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 6px; background: var(--line); }
+.photo-choice.chosen { border-color: var(--accent, #1f4d3d); }

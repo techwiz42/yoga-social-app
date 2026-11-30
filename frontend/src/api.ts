@@ -43,6 +43,7 @@ export interface MediaItem {
   score: number | null;
   people_present: boolean;
   has_release: boolean;
+  style_fit: number | null;
   notes: string | null;
 }
 

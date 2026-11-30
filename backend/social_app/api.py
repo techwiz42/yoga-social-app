@@ -255,7 +255,7 @@ def create_app(deps: AppDeps) -> FastAPI:
     def list_media(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         rows = session.scalars(select(Media).order_by(Media.id)).all()
         return [{"id": m.id, "score": m.score, "people_present": m.people_present,
-                 "has_release": m.has_release, "notes": m.notes, "width": m.width, "height": m.height}
+                 "has_release": m.has_release, "style_fit": m.style_fit, "notes": m.notes, "width": m.width, "height": m.height}
                 for m in rows]
 
     @app.post("/api/media/{media_id}/release")

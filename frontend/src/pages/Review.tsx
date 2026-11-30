@@ -200,13 +200,24 @@ function PostCard({ post, media, onAction }: CardProps) {
 
       {swapping && (
         <div className="swap">
-          <select value={photo ?? ""} onChange={(e) => setPhoto(Number(e.target.value))} aria-label="Photo">
-            <option value="">Choose a photo</option>
+          <div className="photo-grid" role="listbox" aria-label="Choose a photo">
             {scored.map((m) => (
-              <option key={m.id} value={m.id}>Photo {m.id} (score {m.score})</option>
+              <button
+                key={m.id}
+                type="button"
+                role="option"
+                aria-selected={photo === m.id}
+                className={photo === m.id ? "photo-choice chosen" : "photo-choice"}
+                onClick={() => setPhoto(m.id)}
+                title={m.notes ?? `Photo ${m.id}`}
+              >
+                <img src={`/api/media/${m.id}/thumbnail`} alt={`Photo ${m.id}`} loading="lazy" />
+                <span className="small">
+                  {m.style_fit !== null ? `Fit ${m.style_fit}/10` : `Score ${m.score}`}
+                </span>
+              </button>
             ))}
-          </select>
-          {photo !== null && <Thumbnail id={photo} alt={`Photo ${photo}`} />}
+          </div>
           <button
             disabled={photo === null}
             onClick={async () => {
