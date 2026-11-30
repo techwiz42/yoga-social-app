@@ -147,13 +147,16 @@ function PublishDate({ post, onAction }: { post: Post; onAction: CardProps["onAc
       <label className="field">at
         <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Publish time" />
       </label>
-      <button
-        className="good"
-        disabled={!date || !time}
-        onClick={() => onAction(() => api.setPublishDate(post.id, date, time), "Publish date saved.")}
-      >
-        Save Date
-      </button>
+      <div className="field">
+        <span aria-hidden="true">&nbsp;</span>
+        <button
+          className="good save-date"
+          disabled={!date || !time}
+          onClick={() => onAction(() => api.setPublishDate(post.id, date, time), "Publish date saved.")}
+        >
+          Save Date
+        </button>
+      </div>
     </div>
   );
 }
