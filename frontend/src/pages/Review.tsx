@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, uploadMedia, type MediaItem, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
+import { Film, Pencil, Upload } from "lucide-react";
 import {
   canApprove,
   canEdit,
@@ -184,17 +185,10 @@ function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promi
     <span className="upload-status">
       <label className="upload icon-button" aria-label="Upload a video" title="Upload a video">
         {busy ? "…" : (
-          <svg width="30" height="24" viewBox="0 0 32 24" fill="none" stroke="currentColor" strokeWidth="2"
-            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <line x1="7" y1="21" x2="7" y2="4" />
-            <polyline points="2.5,8.5 7,4 11.5,8.5" />
-            <circle cx="22" cy="12" r="8" />
-            <circle cx="22" cy="12" r="2.5" />
-            <circle cx="22" cy="6.5" r="1" fill="currentColor" />
-            <circle cx="27.5" cy="12" r="1" fill="currentColor" />
-            <circle cx="22" cy="17.5" r="1" fill="currentColor" />
-            <circle cx="16.5" cy="12" r="1" fill="currentColor" />
-          </svg>
+          <span className="icon-pair" aria-hidden="true">
+            <Upload size={16} strokeWidth={2} />
+            <Film size={16} strokeWidth={2} />
+          </span>
         )}
         <input
           type="file"
@@ -319,7 +313,9 @@ export function PostCard({ post, media, onAction }: CardProps) {
       {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
       <footer className="actions">
         {canEdit(post.status) && !editing && (
-          <button className="icon" aria-label="Edit" title="Edit" onClick={() => setEditing(true)}>✎</button>
+          <button className="icon" aria-label="Edit" title="Edit" onClick={() => setEditing(true)}>
+            <Pencil size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
         )}
         {canEdit(post.status) && (
           <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />
