@@ -69,10 +69,19 @@ def compose(session: Session, claude: Claude, class_set_id: int, media_id: int, 
         "voice_guide": voice.value_json if voice else "",
     }
     version, system = prompts.load("compose_class_post")
-    reply = claude.complete(prompt="compose_class_post", prompt_version=version, system=system,
-                            content=[{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
-                            max_tokens=800, refs={"class_set_id": class_set_id, "media_id": media_id})
-    data = _json_object(reply.text)
+    data = None
+    for attempt in range(2):
+        reply = claude.complete(prompt="compose_class_post", prompt_version=version, system=system,
+                                content=[{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
+                                max_tokens=1500, refs={"class_set_id": class_set_id, "media_id": media_id,
+                                                       "attempt": attempt + 1})
+        try:
+            data = _json_object(reply.text)
+            break
+        except ClassPostError:
+            if attempt == 1:
+                raise
+
     caption = str(data.get("caption", "")).strip()
     hashtags = [str(t).lstrip("#").strip() for t in data.get("hashtags", []) if str(t).strip()][:8]
     if not caption:

@@ -136,3 +136,21 @@ def test_the_class_writer_gets_the_voice_guide_and_not_the_class_specifics(sessi
     assert payload["voice_guide"] == "Warm and short. No kriya names."
     assert "poses" not in payload["class"] and "themes" not in payload["class"]
     assert ACTIVE_VERSIONS["compose_class_post"] == "v2"
+
+
+def test_a_class_caption_reply_without_json_is_asked_again(session, session_factory):
+    from social_app.class_posts import compose
+    from social_app.db import utcnow
+    from social_app.models import ClassSet, Media
+
+    session.add(ClassSet(id=4, drive_file_id="cs4", title="Evening Flow", content_hash="m" * 64, summary="Gentle.",
+                         themes=[], poses=[], intentions=[], summarized_at=utcnow()))
+    session.add(Media(id=21, drive_file_id="f21", sha256="n" * 64, width=800, height=600, score=7.0,
+                      people_present=False, has_release=False, notes="Mats."))
+    session.commit()
+    claude, api = make_claude(session_factory, [
+        text_reply("Here is a caption for the class."),
+        text_reply('{"caption": "Come as you are.", "hashtags": ["yoga"]}'),
+    ])
+    post = compose(session, claude, 4, 21, datetime(2026, 12, 2, 18, 0), datetime(2026, 11, 1))
+    assert post.caption == "Come as you are." and len(api.calls) == 2
