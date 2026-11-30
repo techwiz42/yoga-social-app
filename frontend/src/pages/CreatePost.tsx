@@ -159,7 +159,22 @@ export function CreatePost() {
       {(photoId !== null || made) && (
         <div className="card ig-preview">
           <h3>Preview as it will be posted</h3>
-          {photoId !== null && <Thumbnail id={photoId} alt={`Photo ${photoId}`} />}
+          {made ? (
+            <img
+              className="thumb"
+              src={`/api/posts/${made.id}/image`}
+              alt={`Post preview ${made.id}`}
+              onError={(event) => {
+                event.currentTarget.replaceWith(Object.assign(document.createElement("video"), {
+                  className: "thumb",
+                  controls: true,
+                  src: `/api/posts/${made.id}/video`,
+                }));
+              }}
+            />
+          ) : (
+            photoId !== null && <Thumbnail id={photoId} alt={`Photo ${photoId}`} />
+          )}
           {made ? (
             <>
               <p className="caption">{made.caption}</p>
