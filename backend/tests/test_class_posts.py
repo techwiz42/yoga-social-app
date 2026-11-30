@@ -113,3 +113,26 @@ def test_a_single_post_with_a_health_claim_is_held_for_a_human(session):
     when = datetime(2026, 12, 20, 9, 0)
     post = compose_single(session, 61, "This class will heal your back.", [], when, when - timedelta(days=1))
     assert post.status == "needs_human" and post.flag_reason
+
+
+def test_the_class_writer_gets_the_voice_guide_and_not_the_class_specifics(session, session_factory):
+    import json as _json
+
+    from social_app.class_posts import compose
+    from social_app.db import utcnow
+    from social_app.models import ClassSet, Media, Setting
+    from social_app.prompts import ACTIVE_VERSIONS
+
+    session.add(Setting(key="voice_guide", value_json="Warm and short. No kriya names."))
+    session.add(ClassSet(id=3, drive_file_id="cs3", title="Evening Flow", content_hash="h" * 64,
+                         summary="A gentle evening class.", themes=["balance"], poses=["Tree pose"],
+                         intentions=["calm"], summarized_at=utcnow()))
+    session.add(Media(id=20, drive_file_id="f20", sha256="k" * 64, width=800, height=600, score=7.0,
+                      people_present=False, has_release=False, notes="Mats on a wood floor."))
+    session.commit()
+    claude, api = make_claude(session_factory, [text_reply('{"caption": "Come as you are.", "hashtags": ["yoga"]}')])
+    compose(session, claude, 3, 20, datetime(2026, 12, 2, 17, 0), datetime(2026, 11, 1))
+    payload = _json.loads(api.calls[0]["messages"][0]["content"][0]["text"])
+    assert payload["voice_guide"] == "Warm and short. No kriya names."
+    assert "poses" not in payload["class"] and "themes" not in payload["class"]
+    assert ACTIVE_VERSIONS["compose_class_post"] == "v2"

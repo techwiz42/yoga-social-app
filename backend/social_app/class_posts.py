@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from . import prompts
 from .claude import Claude
 from .content_safety import flag_reason, release_problem, times_in
-from .models import ClassSet, Media, Post
+from .models import ClassSet, Media, Post, Setting
 from .posts import PostStatus
 from .style_learning import style_notes
 
@@ -61,10 +61,12 @@ def compose(session: Session, claude: Claude, class_set_id: int, media_id: int, 
 
     time_text = local.strftime("%I:%M %p").lstrip("0")
     date_text = local.strftime("%A, %B %d, %Y").replace(" 0", " ")
+    voice = session.get(Setting, "voice_guide")
     payload = {
-        "class": {"title": class_set.title, "summary": class_set.summary, "themes": class_set.themes,
-                  "poses": class_set.poses, "intentions": class_set.intentions},
+        # Poses, themes and intentions are left out on purpose: the caption must not name the practice's specifics.
+        "class": {"title": class_set.title, "summary": class_set.summary},
         "date": date_text, "time": time_text, "photo_notes": media.notes, "learned_style": style_notes(session),
+        "voice_guide": voice.value_json if voice else "",
     }
     version, system = prompts.load("compose_class_post")
     reply = claude.complete(prompt="compose_class_post", prompt_version=version, system=system,
