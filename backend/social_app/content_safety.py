@@ -3,7 +3,10 @@ import re
 HEALTH_TERMS = ("cure", "heal", "treat", "therapy", "diagnose", "injur", "weight loss", "lose weight", "guarantee")
 GRAVE_TERMS = ("grave", "mausoleum", "tomb", "headstone", "tombstone")
 
-_PATTERN = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in HEALTH_TERMS + GRAVE_TERMS) + r")", re.IGNORECASE)
+# "treats" (as in "stay for the treats") is a studio phrase, not the health word "treat".
+_NOT_A_HEALTH_WORD = {"treat": r"treat(?!s\b)"}
+_TERM_PATTERNS = [_NOT_A_HEALTH_WORD.get(t, re.escape(t)) for t in HEALTH_TERMS + GRAVE_TERMS]
+_PATTERN = re.compile(r"\b(?:" + "|".join(_TERM_PATTERNS) + r")", re.IGNORECASE)
 _TIME_12 = re.compile(r"\b(\d{1,2})(?::([0-5]\d))?\s*(am|pm)\b", re.IGNORECASE)
 _TIME_24 = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*(?:am|pm))", re.IGNORECASE)
 

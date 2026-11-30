@@ -33,3 +33,8 @@ def test_ordinary_studio_copy_is_allowed():
 
 def test_the_reason_names_the_matched_word():
     assert flag_reason("this will heal you") == "health or outcome language: 'heal'"
+
+
+def test_the_studio_phrase_stay_for_the_treats_is_not_a_health_claim():
+    assert flag_reason("Come for the YOGA, stay for the treats.") is None
+    assert flag_reason("A treatment for tight hips.") is not None
