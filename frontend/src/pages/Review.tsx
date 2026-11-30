@@ -8,7 +8,6 @@ import {
   currentMonthKey,
   formatHashtags,
   groupByDay,
-  localTime,
   pacificParts,
   parseHashtags,
   STATUS_LABEL,
@@ -211,10 +210,7 @@ export function PostCard({ post, media, onAction }: CardProps) {
   return (
     <article className={`card status-${post.status}`}>
       <header className="card-head">
-        <span className="time">
-          {post.class_date ? `Class ${post.class_date}` : "No class date"}
-          {post.scheduled_at ? ` · publishes ${localTime(post.scheduled_at)}` : " · no publish time"}
-        </span>
+
         <span className="platforms">Instagram</span>
         <span className={`badge ${post.status}`}>{STATUS_LABEL[post.status]}</span>
       </header>

@@ -84,3 +84,10 @@ describe("the month being reviewed", () => {
     expect(currentMonthKey(new Date("2026-12-01T20:00:00Z"))).toBe("2026-12");
   });
 });
+
+describe("times the server sends without a zone", () => {
+  it("are read as UTC, so a 6 PM Pacific post is on the right day and hour", () => {
+    expect(localDay("2026-12-03T02:00:00")).toBe("2026-12-02");
+    expect(localTime("2026-12-03T02:00:00")).toBe("6:00 PM");
+  });
+});
