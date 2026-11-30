@@ -617,3 +617,29 @@ def test_a_rendered_post_image_is_reused_instead_of_fetched_again(session, sessi
     assert client.get("/api/posts/90/image").status_code == 200
     assert client.get("/api/posts/90/image").status_code == 200
     assert calls == ["drive-90"]
+
+
+def test_a_thumbnail_is_made_once_and_then_read_from_storage(session, session_factory):
+    from social_app.models import Media
+    from tests.test_post_image import photo as jpeg
+
+    session.add(Media(id=91, drive_file_id="drive-91", sha256="c" * 64, width=800, height=600))
+    session.commit()
+    calls = []
+
+    class CountingDrive(DriveStub):
+        def download(self, file_id):
+            calls.append(file_id)
+            return jpeg()
+
+    deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
+        OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
+        codec=auth.SessionCodec(SESSION_SECRET), drive=CountingDrive(), image_url_secret=IMAGE_SECRET,
+        jobs=Jobs(draft=None, publish=None, comments=None), clock=lambda: NOW)
+    client = TestClient(create_app(deps))
+    client.headers.update(basic(OWNER))
+    assert client.get("/api/media/91/thumbnail").status_code == 200
+    assert client.get("/api/media/91/thumbnail").status_code == 200
+    assert calls == ["drive-91"]
+    with session_factory() as check:
+        assert check.get(Media, 91).thumbnail is not None

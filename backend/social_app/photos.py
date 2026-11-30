@@ -98,3 +98,25 @@ def thumbnail_jpeg(data: bytes, width: int = 360) -> bytes:
     buffer = io.BytesIO()
     crop.convert("RGB").save(buffer, format="JPEG", quality=85)
     return buffer.getvalue()
+
+
+def warm_thumbnails(session_factory, drive: DriveClient) -> int:
+    """Make and store the thumbnail of every photo that does not have one, so the review screens load at once.
+    Runs in the background after start-up; a photo that fails is skipped and tried again next time."""
+    from .models import Media
+
+    made = 0
+    with session_factory() as session:
+        pending = session.scalars(select(Media.id).where(Media.thumbnail.is_(None))).all()
+    for media_id in pending:
+        with session_factory() as session:
+            media = session.get(Media, media_id)
+            if media is None or media.thumbnail is not None:
+                continue
+            try:
+                media.thumbnail = thumbnail_jpeg(drive.download(media.drive_file_id))
+            except Exception:
+                continue
+            session.commit()
+            made += 1
+    return made

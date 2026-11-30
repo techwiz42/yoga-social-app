@@ -177,6 +177,13 @@ def make_app(env: Mapping[str, str] | None = None):
     add_backup_job(scheduler, lambda: _backup(app.state.database_path, app.state.backup_dir))
     scheduler.start()
     app.state.scheduler = scheduler
+    if deps.drive is not None:
+        import threading
+
+        from .photos import warm_thumbnails
+
+        threading.Thread(target=warm_thumbnails, args=(deps.session_factory, deps.drive),
+                         name="thumbnail-warmup", daemon=True).start()
     return app
 
 

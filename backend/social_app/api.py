@@ -319,7 +319,6 @@ def create_app(deps: AppDeps) -> FastAPI:
         session.commit()
         return [{"id": h.media_id, "notes": h.notes, "reason": h.reason} for h in hits]
 
-    thumbnails: dict[int, bytes] = {}
 
     @app.get("/api/posts/{post_id}/image")
     def post_preview(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
@@ -351,16 +350,21 @@ def create_app(deps: AppDeps) -> FastAPI:
     def media_thumbnail(media_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         from .photos import thumbnail_jpeg
 
-        if media_id not in thumbnails:
-            media = session.get(Media, media_id)
-            if media is None:
-                raise HTTPException(status_code=404, detail="photo not found")
+        media = session.get(Media, media_id)
+        if media is None:
+            raise HTTPException(status_code=404, detail="photo not found")
+        if media.thumbnail is None:
             if deps.drive is None:
                 raise HTTPException(status_code=503, detail="Drive is not configured")
-            if len(thumbnails) >= 300:
-                thumbnails.pop(next(iter(thumbnails)))
-            thumbnails[media_id] = thumbnail_jpeg(deps.drive.download(media.drive_file_id))
-        return Response(content=thumbnails[media_id], media_type="image/jpeg",
+            from .drive import DriveError
+
+            try:
+                media.thumbnail = thumbnail_jpeg(deps.drive.download(media.drive_file_id))
+            except DriveError as exc:
+                raise HTTPException(status_code=503, detail="the photo could not be fetched from Drive; try again") from exc
+            session.commit()
+        thumb = media.thumbnail
+        return Response(content=thumb, media_type="image/jpeg",
                         headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/class-sets")

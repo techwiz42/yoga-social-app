@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import LargeBinary, JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base, utcnow
@@ -33,6 +33,7 @@ class Media(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     style_fit: Mapped[float | None] = mapped_column(Float, nullable=True)
     style_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    thumbnail: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
 
 
 class Post(Base):
