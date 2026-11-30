@@ -53,7 +53,7 @@ def compose(session: Session, claude: Claude, class_set_id: int, media_id: int, 
     media = session.get(Media, media_id)
     if media is None:
         raise ClassPostError("photo not found")
-    if media.score is None:
+    if media.score is None and media.kind != "video":
         raise ClassPostError("that photo has not been reviewed yet")
     problem = release_problem(media.people_present, media.has_release)
     if problem:

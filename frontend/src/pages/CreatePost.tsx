@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type Post } from "../api";
 import { errorText, Notice } from "../components";
 import { Thumbnail } from "./Review";
+import { PhotoLibrary } from "./PhotoLibrary";
 
 interface SetHit { id: number; title: string; reason: string; link: string }
 interface PhotoHit { id: number; notes: string; reason: string }
@@ -143,6 +144,8 @@ export function CreatePost() {
           </ol>
         </>
       )}
+
+      <PhotoLibrary selectedId={photoId} onSelect={(id) => setPhotoId(id === -1 ? null : id)} />
 
       {(sets !== null || photos !== null) && (
         <div className="draft-box">
