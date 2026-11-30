@@ -36,6 +36,7 @@ export function CreatePost() {
   const [drafting, setDrafting] = useState(false);
   const [made, setMade] = useState<Post | null>(null);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [draftMessage, setDraftMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   useEffect(() => {
     api.suggestedDates().then((d) => {
@@ -78,13 +79,13 @@ export function CreatePost() {
   async function draft() {
     if (setId === null || photoId === null) return;
     setDrafting(true);
-    setMessage(null);
+    setDraftMessage(null);
     try {
       const post = await api.createClassPost({ class_set_id: setId, media_id: photoId, date, time });
       setMade(post);
-      setMessage({ tone: "info", text: "Drafted. It is in Review for approval, or press Post It." });
+      setDraftMessage({ tone: "info", text: "Drafted. It is in Review for approval, or press Post It." });
     } catch (e) {
-      setMessage({ tone: "error", text: e instanceof ApiError ? e.message : errorText(e) });
+      setDraftMessage({ tone: "error", text: `Not drafted: ${e instanceof ApiError ? e.message : errorText(e)}` });
     } finally {
       setDrafting(false);
     }
@@ -166,6 +167,7 @@ export function CreatePost() {
             onClick={draft}>
             {drafting ? "Drafting…" : "Draft the post"}
           </button>
+          {draftMessage && <Notice tone={draftMessage.tone}>{draftMessage.text}</Notice>}
         </div>
       )}
 
