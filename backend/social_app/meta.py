@@ -63,13 +63,14 @@ class MetaClient:
         if query.strip():
             params["search_query"] = query.strip()
         body = self._request("GET", "/ig_audio", params=params)
-        first = (body.get("data") or [None])[0] if isinstance(body.get("data"), list) else None
-        log.warning("ig_audio reply shape: top-level keys=%s, data type=%s, items=%s, first item keys=%s",
-                 sorted(body.keys()), type(body.get("data")).__name__,
-                 len(body["data"]) if isinstance(body.get("data"), list) else "n/a",
-                 sorted(first.keys()) if isinstance(first, dict) else type(first).__name__)
+        items = body.get("audio") if isinstance(body.get("audio"), list) else body.get("data")
+        items = items if isinstance(items, list) else []
+        first = items[0] if items else None
+        log.warning("ig_audio reply shape: top-level keys=%s, items=%s, first item keys=%s",
+                    sorted(body.keys()), len(items),
+                    sorted(first.keys()) if isinstance(first, dict) else type(first).__name__)
         tracks = []
-        for item in body.get("data", []):
+        for item in items:
             if not item.get("id"):
                 continue
             tracks.append({"id": str(item["id"]),

@@ -143,7 +143,7 @@ def test_music_search_asks_the_audio_library_and_returns_the_tracks():
 
     def handler(request):
         seen.append(dict(request.url.params))
-        return httpx.Response(200, json={"data": [{"id": "587784541076604", "title": "Quiet Morning", "artist": "A. Artist"},
+        return httpx.Response(200, json={"audio": [{"id": "587784541076604", "title": "Quiet Morning", "artist": "A. Artist"},
                                                   {"name": "No id here"}]})
 
     client = client_with(handler)
