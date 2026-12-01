@@ -115,6 +115,16 @@ class DraftBody(BaseModel):
     month: int | None = Field(default=None, ge=1, le=12)
 
 
+MAX_REEL_SECONDS = 60
+
+
+def reel_seconds(track_seconds: int | None) -> int:
+    """The Reel's length for a track: the track's own length, never over the 60-second limit, never under 3 seconds."""
+    if not track_seconds:
+        return 10
+    return max(3, min(MAX_REEL_SECONDS, track_seconds))
+
+
 def _event_time(date_text: str, time_text: str):
     """The event's date and time, or None when no time is given: then no event date or time goes on the post."""
     from datetime import datetime as _datetime
@@ -503,13 +513,17 @@ def create_app(deps: AppDeps) -> FastAPI:
     @app.post("/api/posts/{post_id}/make-reel")
     def make_reel(post_id: int, body: ReelBody, user: auth.User = Depends(get_user),
                   session: Session = Depends(session_scope)):
-        """Turn this post's photo into a short video with its headline, ready for music. The result is a video post."""
+        """Turn this post's photo into a short video with its headline. The result is a video post."""
+        post = post_or_404(session, post_id)
+        _make_reel(session, post, body.seconds, user.role)
+        return _post_view(post)
+
+    def _make_reel(session: Session, post: Post, seconds: int, actor: str) -> None:
         import tempfile
         from pathlib import Path
 
         from .media_store import UploadError, render_still_reel, save_upload
 
-        post = post_or_404(session, post_id)
         media = session.get(Media, post.media_ids[0]) if post.media_ids else None
         if media is None or media.kind != "photo":
             raise HTTPException(status_code=409, detail="only a photo post can be made into a reel")
@@ -521,19 +535,19 @@ def create_app(deps: AppDeps) -> FastAPI:
         with tempfile.TemporaryDirectory(dir=deps.upload_dir) as folder:
             out = Path(folder) / "reel.mp4"
             try:
-                render_still_reel(photo, post.caption, deps.font_path, float(body.seconds), out)
+                render_still_reel(photo, post.caption, deps.font_path, float(seconds), out)
                 reel = save_upload(session, deps.upload_dir, "reel.mp4", out.read_bytes(), deps.clock())
             except UploadError as exc:
                 raise HTTPException(status_code=409, detail=str(exc))
         post.media_ids = [reel.id]
-        session.add(AuditEntry(actor=user.role, action="make_reel", target=f"post:{post.id}"))
+        session.add(AuditEntry(actor=actor, action="make_reel", target=f"post:{post.id}"))
         session.commit()
-        return _post_view(post)
 
     class AudioBody(BaseModel):
         audio_id: str | None = Field(default=None, max_length=64)
         title: str | None = Field(default=None, max_length=200)
         preview_url: str | None = Field(default=None, max_length=2000)
+        duration_seconds: int | None = Field(default=None, ge=0, le=36000)
 
     @app.put("/api/posts/{post_id}/audio")
     def set_audio(post_id: int, body: AudioBody, user: auth.User = Depends(get_user),
@@ -541,10 +555,13 @@ def create_app(deps: AppDeps) -> FastAPI:
         """Choose the music for a video post, or clear it. Only video posts take music."""
         post = post_or_404(session, post_id)
         media = session.get(Media, post.media_ids[0]) if post.media_ids else None
-        if media is None or media.kind != "video":
-            raise HTTPException(status_code=409, detail="music can only be added to a video post")
+        if media is None or media.kind not in ("photo", "video"):
+            raise HTTPException(status_code=409, detail="music can only be added to a photo or video post")
         if post.status not in ("draft", "approved", "needs_human"):
             raise HTTPException(status_code=409, detail=f"a {post.status} post's music cannot be changed")
+        if body.audio_id and media.kind == "photo":
+            # A still picture with music is a Reel, as long as the music: at most 60 seconds, at least 3.
+            _make_reel(session, post, reel_seconds(body.duration_seconds), user.role)
         refs = dict(post.source_refs or {})
         if body.audio_id:
             refs["audio_id"], refs["audio_title"] = body.audio_id, body.title or "Music"

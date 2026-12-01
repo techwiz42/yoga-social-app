@@ -210,3 +210,21 @@ def test_a_still_photo_becomes_a_short_silent_reel_with_its_headline(tmp_path):
     render_still_reel(photo_bytes(), "Come as you are.", "/System/Library/Fonts/Supplemental/Arial Bold.ttf", 6.0, out)
     duration, width, height = video_size(out)
     assert (width, height) == (1080, 1350) and 5.5 <= duration <= 6.5
+
+
+def test_the_same_reel_made_twice_does_not_clash_with_the_stored_file(session, tmp_path):
+    from social_app.media_store import save_upload
+
+    data = photo_bytes()
+    first = save_upload(session, str(tmp_path / "uploads"), "a.jpg", data, NOW)
+    second = save_upload(session, str(tmp_path / "uploads"), "b.jpg", data, NOW)
+    assert first.id == second.id
+
+
+def test_a_reel_is_as_long_as_its_track_but_never_over_sixty_seconds():
+    from social_app.api import reel_seconds
+
+    assert reel_seconds(45) == 45
+    assert reel_seconds(180) == 60
+    assert reel_seconds(1) == 3
+    assert reel_seconds(None) == 10

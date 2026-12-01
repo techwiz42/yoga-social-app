@@ -167,10 +167,11 @@ function PublishDate({ post, onAction }: { post: Post; onAction: CardProps["onAc
   );
 }
 
-function AudioPicker({ post, onAction }: { post: Post; onAction: CardProps["onAction"] }) {
+function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean; onAction: CardProps["onAction"] }) {
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<AudioTrack[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function search() {
@@ -186,6 +187,20 @@ function AudioPicker({ post, onAction }: { post: Post; onAction: CardProps["onAc
     }
   }
 
+  async function change(action: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      setTracks(null);
+      await onAction(async () => {}, done);
+    } catch (e) {
+      setError(`The music was not changed: ${errorText(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="audio-picker">
       {post.audio_title && post.audio_preview_url && (
@@ -194,24 +209,29 @@ function AudioPicker({ post, onAction }: { post: Post; onAction: CardProps["onAc
       <p className="small">
         Music: {post.audio_title ?? "none"}
         {post.audio_title && (
-          <button className="compact" onClick={() => onAction(() => api.setAudio(post.id, null, null), "Music removed.")}>
+          <button className="compact" disabled={busy}
+            onClick={() => change(() => api.setAudio(post.id, null, null), "Music removed.")}>
             Remove music
           </button>
         )}
       </p>
+      {isPhoto && <p className="muted small">A picture with music is published as a Reel of up to 60 seconds.</p>}
       <div className="toolbar">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search Instagram music"
           aria-label="Search Instagram music" />
-        <button className="compact" disabled={searching} onClick={search}>{searching ? "Searching…" : "Search music"}</button>
+        <button className="compact" disabled={searching || busy} onClick={search}>{searching ? "Searching…" : "Search music"}</button>
       </div>
+      {busy && <p className="muted small">{isPhoto ? "Making the Reel… (this can take a minute)" : "Saving…"}</p>}
       {error && <Notice tone="error">{error}</Notice>}
       {tracks && tracks.length === 0 && <p className="muted">No tracks found.</p>}
       {tracks && tracks.length > 0 && (
         <ul className="list">
           {tracks.map((t) => (
             <li key={t.id}>
-              <button className="compact"
-                onClick={() => onAction(() => api.setAudio(post.id, t.id, t.title, t.preview_url || null), "Music added.")}>
+              <button className="compact" disabled={busy}
+                onClick={() => change(
+                  () => api.setAudio(post.id, t.id, t.title, t.preview_url || null, t.duration_seconds || null),
+                  isPhoto ? "Music added; the picture is now a Reel." : "Music added.")}>
                 {t.title}{t.artist ? ` · ${t.artist}` : ""}
               </button>
             </li>
@@ -371,7 +391,9 @@ export function PostCard({ post, media, onAction }: CardProps) {
       )}
 
       {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
-      {canEdit(post.status) && first?.kind === "video" && <AudioPicker post={post} onAction={onAction} />}
+      {canEdit(post.status) && (first?.kind === "video" || first?.kind === "photo") && (
+        <AudioPicker post={post} isPhoto={first?.kind === "photo"} onAction={onAction} />
+      )}
       <footer className="actions">
         {canEdit(post.status) && !editing && (
           <button className="icon" aria-label="Edit" title="Edit" onClick={() => setEditing(true)}>
@@ -382,9 +404,6 @@ export function PostCard({ post, media, onAction }: CardProps) {
           <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />
         )}
         {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}
-        {canEdit(post.status) && first?.kind === "photo" && (
-          <button onClick={() => onAction(() => api.makeReel(post.id, 10), "Reel made. Add music below.")}>Make a reel</button>
-        )}
         {canApprove(post.status) && post.scheduled_at && (
           <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>
         )}

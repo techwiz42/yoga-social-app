@@ -11,6 +11,7 @@ export interface AudioTrack {
   title: string;
   artist: string;
   preview_url: string;
+  duration_seconds: number;
 }
 
 export interface Post {
@@ -145,9 +146,9 @@ export const api = {
   createClassPost: (body: { class_set_ids: number[]; media_id: number; date: string; time: string }) =>
     request<Post>("POST", "/api/class-posts", body),
   searchAudio: (q: string) => request<AudioTrack[]>("GET", `/api/audio/search?q=${encodeURIComponent(q)}`),
-  setAudio: (id: number, audio_id: string | null, title: string | null, preview_url: string | null = null) =>
-    request<Post>("PUT", `/api/posts/${id}/audio`, { audio_id, title, preview_url }),
-  makeReel: (id: number, seconds: number) => request<Post>("POST", `/api/posts/${id}/make-reel`, { seconds }),
+  setAudio: (id: number, audio_id: string | null, title: string | null, preview_url: string | null = null,
+    duration_seconds: number | null = null) =>
+    request<Post>("PUT", `/api/posts/${id}/audio`, { audio_id, title, preview_url, duration_seconds }),
   setPublishDate: (id: number, date: string, time: string) =>
     request<Post>("PUT", `/api/posts/${id}/publish-date`, { date, time }),
   deletePost: (id: number) => request<{ id: number; deleted: boolean }>("DELETE", `/api/posts/${id}`),

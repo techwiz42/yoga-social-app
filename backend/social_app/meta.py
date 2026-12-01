@@ -77,7 +77,8 @@ class MetaClient:
             tracks.append({"id": str(track_id),
                            "title": str(item.get("title") or item.get("name") or "Untitled track"),
                            "artist": str(item.get("display_artist") or item.get("artist") or ""),
-                           "preview_url": str(item.get("download_url") or "")})
+                           "preview_url": str(item.get("download_url") or ""),
+                           "duration_seconds": int(float(item.get("duration_in_ms") or 0) / 1000)})
         return tracks
 
     def list_comments(self, platform: str, platform_post_id: str) -> list[IncomingComment]:

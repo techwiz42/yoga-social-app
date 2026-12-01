@@ -149,4 +149,4 @@ def test_music_search_asks_the_audio_library_and_returns_the_tracks():
     client = client_with(handler)
     tracks = client.search_audio("calm morning")
     assert seen[0]["audio_type"] == "music" and seen[0]["user_id"] == "17841" and seen[0]["search_query"] == "calm morning"
-    assert tracks == [{"id": "587784541076604", "title": "Quiet Morning", "artist": "A. Artist", "preview_url": ""}]
+    assert tracks == [{"id": "587784541076604", "title": "Quiet Morning", "artist": "A. Artist", "preview_url": "", "duration_seconds": 0}]
