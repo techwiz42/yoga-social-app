@@ -50,6 +50,7 @@ class AppDeps:
     claude: Any = None
     font_path: str = ""
     upload_dir: str = ""
+    audio_search: Any = None
     clock: Callable[[], datetime] = utcnow
     frontend_dir: Path | None = None
 
@@ -134,6 +135,7 @@ def _post_view(post: Post) -> dict[str, Any]:
         "flag_reason": post.flag_reason, "batch": post.source_refs.get("batch"),
         "post_type": post.source_refs.get("post_type"), "class_date": post.source_refs.get("class_date"),
         "error": post.error,
+        "audio_title": post.source_refs.get("audio_title"),
     }
 
 
@@ -483,6 +485,41 @@ def create_app(deps: AppDeps) -> FastAPI:
         from .class_posts import suggested_dates
 
         return [d.isoformat() for d in suggested_dates(deps.clock().date())]
+
+    @app.get("/api/audio/search")
+    def search_audio(q: str = "", user: auth.User = Depends(get_user)):
+        """Music from Instagram's library that can be attached to a video post."""
+        if deps.audio_search is None:
+            raise HTTPException(status_code=503, detail="music search is not available: Instagram is not connected")
+        try:
+            return deps.audio_search(q[:100])
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"the music library could not be searched: {exc}")
+
+    class AudioBody(BaseModel):
+        audio_id: str | None = Field(default=None, max_length=64)
+        title: str | None = Field(default=None, max_length=200)
+
+    @app.put("/api/posts/{post_id}/audio")
+    def set_audio(post_id: int, body: AudioBody, user: auth.User = Depends(get_user),
+                  session: Session = Depends(session_scope)):
+        """Choose the music for a video post, or clear it. Only video posts take music."""
+        post = post_or_404(session, post_id)
+        media = session.get(Media, post.media_ids[0]) if post.media_ids else None
+        if media is None or media.kind != "video":
+            raise HTTPException(status_code=409, detail="music can only be added to a video post")
+        if post.status not in ("draft", "approved", "needs_human"):
+            raise HTTPException(status_code=409, detail=f"a {post.status} post's music cannot be changed")
+        refs = dict(post.source_refs or {})
+        if body.audio_id:
+            refs["audio_id"], refs["audio_title"] = body.audio_id, body.title or "Music"
+        else:
+            refs.pop("audio_id", None)
+            refs.pop("audio_title", None)
+        post.source_refs = refs
+        session.add(AuditEntry(actor=user.role, action="set_audio", target=f"post:{post.id}"))
+        session.commit()
+        return _post_view(post)
 
     @app.post("/api/posts/from-text")
     def create_text_post(body: TextPostBody, user: auth.User = Depends(get_user),

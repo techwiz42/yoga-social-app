@@ -6,8 +6,15 @@ export interface Me {
   posting_paused: boolean;
 }
 
+export interface AudioTrack {
+  id: string;
+  title: string;
+  artist: string;
+}
+
 export interface Post {
   id: number;
+  audio_title?: string | null;
   status: PostStatus;
   platforms: string[];
   scheduled_at: string | null;
@@ -135,6 +142,9 @@ export const api = {
     request<Post>("POST", "/api/posts/from-text", body),
   createClassPost: (body: { class_set_ids: number[]; media_id: number; date: string; time: string }) =>
     request<Post>("POST", "/api/class-posts", body),
+  searchAudio: (q: string) => request<AudioTrack[]>("GET", `/api/audio/search?q=${encodeURIComponent(q)}`),
+  setAudio: (id: number, audio_id: string | null, title: string | null) =>
+    request<Post>("PUT", `/api/posts/${id}/audio`, { audio_id, title }),
   setPublishDate: (id: number, date: string, time: string) =>
     request<Post>("PUT", `/api/posts/${id}/publish-date`, { date, time }),
   deletePost: (id: number) => request<{ id: number; deleted: boolean }>("DELETE", `/api/posts/${id}`),

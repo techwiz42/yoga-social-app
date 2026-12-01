@@ -116,3 +116,37 @@ def test_unicode_captions_arrive_intact():
 
     client_with(handler).publish("instagram", "Namasté — calm \U0001F33F", "https://i/1.jpg")
     assert parse_qs(captured["body"])["caption"] == ["Namasté — calm \U0001F33F"]
+
+
+def test_a_reel_with_music_is_created_with_the_audio_configuration_and_published():
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, request.url.path, dict(httpx.QueryParams(request.content.decode() or ""))))
+        if request.url.path.endswith("/media") and request.method == "POST":
+            return httpx.Response(200, json={"id": "container-9"})
+        if request.url.path.endswith("/container-9"):
+            return httpx.Response(200, json={"status_code": "FINISHED"})
+        return httpx.Response(200, json={"id": "media-77"})
+
+    client = client_with(handler)
+    media_id = client.publish("instagram", "Come as you are.", "https://media.test/videos/1?sig=x",
+                              media_type="REELS", audio_id="587784541076604")
+    assert media_id == "media-77"
+    creation = next(body for method, path, body in seen if path.endswith("/media") and method == "POST")
+    assert creation["media_type"] == "REELS"
+    assert json.loads(creation["audio_configuration"]) == {"audio_id": "587784541076604"}
+
+
+def test_music_search_asks_the_audio_library_and_returns_the_tracks():
+    seen = []
+
+    def handler(request):
+        seen.append(dict(request.url.params))
+        return httpx.Response(200, json={"data": [{"id": "587784541076604", "title": "Quiet Morning", "artist": "A. Artist"},
+                                                  {"name": "No id here"}]})
+
+    client = client_with(handler)
+    tracks = client.search_audio("calm morning")
+    assert seen[0]["audio_type"] == "music" and seen[0]["user_id"] == "17841" and seen[0]["search_query"] == "calm morning"
+    assert tracks == [{"id": "587784541076604", "title": "Quiet Morning", "artist": "A. Artist"}]

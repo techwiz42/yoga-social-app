@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, uploadMedia, type MediaItem, type Post, type Role } from "../api";
+import { api, uploadMedia, type AudioTrack, type MediaItem, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
 import { Film, Pencil, Upload } from "lucide-react";
 import {
@@ -162,6 +162,57 @@ function PublishDate({ post, onAction }: { post: Post; onAction: CardProps["onAc
   );
 }
 
+function AudioPicker({ post, onAction }: { post: Post; onAction: CardProps["onAction"] }) {
+  const [query, setQuery] = useState("");
+  const [tracks, setTracks] = useState<AudioTrack[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function search() {
+    setSearching(true);
+    setError(null);
+    try {
+      setTracks(await api.searchAudio(query));
+    } catch (e) {
+      setError(errorText(e));
+      setTracks(null);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  return (
+    <div className="audio-picker">
+      <p className="small">
+        Music: {post.audio_title ?? "none"}
+        {post.audio_title && (
+          <button className="compact" onClick={() => onAction(() => api.setAudio(post.id, null, null), "Music removed.")}>
+            Remove music
+          </button>
+        )}
+      </p>
+      <div className="toolbar">
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search Instagram music"
+          aria-label="Search Instagram music" />
+        <button className="compact" disabled={searching} onClick={search}>{searching ? "Searching…" : "Search music"}</button>
+      </div>
+      {error && <Notice tone="error">{error}</Notice>}
+      {tracks && tracks.length === 0 && <p className="muted">No tracks found.</p>}
+      {tracks && tracks.length > 0 && (
+        <ul className="list">
+          {tracks.map((t) => (
+            <li key={t.id}>
+              <button className="compact" onClick={() => onAction(() => api.setAudio(post.id, t.id, t.title), "Music added.")}>
+                {t.title}{t.artist ? ` · ${t.artist}` : ""}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promise<void> }) {
   const [status, setStatus] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -311,6 +362,7 @@ export function PostCard({ post, media, onAction }: CardProps) {
       )}
 
       {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
+      {canEdit(post.status) && first?.kind === "video" && <AudioPicker post={post} onAction={onAction} />}
       <footer className="actions">
         {canEdit(post.status) && !editing && (
           <button className="icon" aria-label="Edit" title="Edit" onClick={() => setEditing(true)}>

@@ -116,7 +116,7 @@ def test_a_video_post_is_published_as_a_video_with_a_signed_link(session, tmp_pa
     video_url_for = make_video_url_for("https://media.test", b"s" * 32, utcnow)
     run_publishing(session, publisher, lambda post: "unused", utcnow(), dry_run=False, video_url_for=video_url_for)
     _, _, url, media_type = publisher.calls[0]
-    assert media_type == "VIDEO" and url.startswith("https://media.test/videos/")
+    assert media_type == "REELS" and url.startswith("https://media.test/videos/")
 
 
 def test_a_signed_video_link_works_only_for_its_post_and_until_it_expires():

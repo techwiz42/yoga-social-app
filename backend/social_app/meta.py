@@ -1,3 +1,4 @@
+import json
 import time
 from collections.abc import Callable
 from typing import Any
@@ -39,15 +40,34 @@ class MetaClient:
         self._sleep = sleep
         self._clock = clock
 
-    def publish(self, platform: str, caption: str, image_url: str, media_type: str | None = None) -> str:
+    def publish(self, platform: str, caption: str, image_url: str, media_type: str | None = None,
+                audio_id: str | None = None) -> str:
         self._require_instagram(platform)
-        if media_type == "VIDEO":
-            body = {"media_type": "VIDEO", "video_url": image_url, "caption": caption}
+        if media_type in ("VIDEO", "REELS"):
+            # Videos publish as Reels, the only media type the Audio API attaches music to.
+            body: dict[str, Any] = {"media_type": "REELS", "video_url": image_url, "caption": caption}
+            if audio_id:
+                body["audio_configuration"] = json.dumps({"audio_id": audio_id})
         else:
             body = {"image_url": image_url, "caption": caption}
         container = self._request("POST", f"/{self._ig}/media", body)["id"]
         self._wait_until_ready(container)
         return self._request("POST", f"/{self._ig}/media_publish", {"creation_id": container})["id"]
+
+    def search_audio(self, query: str = "", audio_type: str = "music") -> list[dict[str, str]]:
+        """Music the Instagram Audio API returns for this account (only audio licensed for third-party use)."""
+        params: dict[str, Any] = {"audio_type": audio_type, "user_id": self._ig}
+        if query.strip():
+            params["search_query"] = query.strip()
+        body = self._request("GET", "/ig_audio", params=params)
+        tracks = []
+        for item in body.get("data", []):
+            if not item.get("id"):
+                continue
+            tracks.append({"id": str(item["id"]),
+                           "title": str(item.get("title") or item.get("name") or "Untitled track"),
+                           "artist": str(item.get("artist") or item.get("author") or "")})
+        return tracks
 
     def list_comments(self, platform: str, platform_post_id: str) -> list[IncomingComment]:
         self._require_instagram(platform)

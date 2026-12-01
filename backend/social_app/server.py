@@ -75,6 +75,10 @@ def build_app(env: Mapping[str, str] | None = None):
     image_url_for = make_post_image_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
     video_url_for = make_video_url_for(e["PUBLIC_BASE_URL"], e["IMAGE_URL_SECRET"].encode(), utcnow)
 
+    def audio_search(query: str) -> list[dict]:
+        with factory() as session:
+            return _instagram_client(session).search_audio(query)
+
     def run_draft(year: int, month: int):
         with factory() as session:
             return draft_month(session, claude, year, month)
@@ -144,6 +148,7 @@ def build_app(env: Mapping[str, str] | None = None):
         instagram=instagram,
         claude=claude,
         font_path=e["POST_FONT_PATH"],
+        audio_search=audio_search,
         clock=utcnow,
         frontend_dir=Path(e["FRONTEND_DIST"]),
     )

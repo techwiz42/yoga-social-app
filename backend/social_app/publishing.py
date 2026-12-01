@@ -18,7 +18,8 @@ PER_PLATFORM_HOURLY_LIMIT = 1
 
 
 class PublishClient(Protocol):
-    def publish(self, platform: str, caption: str, image_url: str, media_type: str | None = None) -> str: ...
+    def publish(self, platform: str, caption: str, image_url: str, media_type: str | None = None,
+                audio_id: str | None = None) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -111,7 +112,8 @@ def run_publishing(
             for platform in post.platforms:
                 try:
                     if is_video and video_url_for:
-                        ids[platform] = client.publish(platform, post.caption, image_url, media_type="VIDEO")
+                        ids[platform] = client.publish(platform, post.caption, image_url, media_type="REELS",
+                                                       audio_id=post.source_refs.get("audio_id"))
                     else:
                         ids[platform] = client.publish(platform, post.caption, image_url)
                 except MetaError as exc:

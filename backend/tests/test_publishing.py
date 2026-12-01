@@ -13,7 +13,7 @@ class FakePublisher:
         self.calls = []
         self.failing = set(failing)
 
-    def publish(self, platform, caption, image_url, media_type=None):
+    def publish(self, platform, caption, image_url, media_type=None, audio_id=None):
         self.calls.append((platform, caption, image_url, media_type))
         if platform in self.failing:
             raise MetaError(f"{platform} refused")
