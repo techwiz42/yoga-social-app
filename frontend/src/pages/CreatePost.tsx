@@ -76,11 +76,14 @@ export function CreatePost({ role }: { role: Role }) {
   }
 
   async function draft() {
-    if (setIds.length === 0 || photoId === null) return;
+    if (photoId === null) return;
+    if (setIds.length === 0 && intention.trim() === "") return;
     setDrafting(true);
     setDraftMessage(null);
     try {
-      const post = await api.createClassPost({ class_set_ids: setIds, media_id: photoId, date, time });
+      const post = setIds.length > 0
+        ? await api.createClassPost({ class_set_ids: setIds, media_id: photoId, date, time })
+        : await api.createTextPost({ text: intention.trim(), media_id: photoId, date, time });
       setMade(post);
       setDraftMessage({ tone: "info", text: "Drafted. It is in Review for approval." });
     } catch (e) {
@@ -159,7 +162,8 @@ export function CreatePost({ role }: { role: Role }) {
               <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Class time" />
             </label>
           </div>
-          <button className="primary" disabled={drafting || setIds.length === 0 || photoId === null || !date || !time}
+          <button className="primary"
+            disabled={drafting || (setIds.length === 0 && intention.trim() === "") || photoId === null || !date || !time}
             onClick={draft}>
             {drafting ? "Drafting…" : "Draft the post"}
           </button>
@@ -174,7 +178,7 @@ export function CreatePost({ role }: { role: Role }) {
         <div className="card ig-preview">
           <h3>Preview</h3>
           <Thumbnail id={photoId} alt={`Photo ${photoId}`} />
-          <p className="muted">The caption is drafted from the class set when you press Draft the post.</p>
+          <p className="muted">The caption is written when you press Draft the post, from the class set or from your description.</p>
         </div>
       )}
     </section>

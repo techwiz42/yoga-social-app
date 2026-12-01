@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -151,3 +152,64 @@ def set_publish_date(session: Session, post: Post, publish_at: datetime, actor: 
     post.scheduled_at = publish_at.replace(tzinfo=ZoneInfo("America/Los_Angeles")).astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
     session.add(AuditEntry(actor=actor, action="set_publish_date", target=f"post:{post.id}"))
     session.commit()
+
+
+URL_PATTERN = re.compile(r"https?://[^\s)\]>\"']+")
+
+
+def compose_from_text(session: Session, claude: Claude, text: str, media_id: int, when: datetime, now: datetime) -> Post:
+    """Draft a post from the studio's own words, with no class set. A web address in the words is kept exactly as typed."""
+    local = when.replace(tzinfo=PACIFIC)
+    if local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None) <= now:
+        raise ClassPostError("that time has already passed")
+    text = text.strip()
+    if not text:
+        raise ClassPostError("describe the post first")
+    media = session.get(Media, media_id)
+    if media is None:
+        raise ClassPostError("photo not found")
+    if media.score is None and media.kind != "video":
+        raise ClassPostError("that photo has not been reviewed yet")
+    problem = release_problem(media.people_present, media.has_release)
+    if problem:
+        raise ClassPostError(f"that photo cannot be used: {problem}")
+
+    time_text = local.strftime("%I:%M %p").lstrip("0")
+    date_text = local.strftime("%A, %B %d, %Y").replace(" 0", " ")
+    payload = {"description": text, "date": date_text, "time": time_text, "photo_notes": media.notes,
+               "learned_style": style_notes(session), "voice_guide": _voice_guide(session)}
+    version, system = prompts.load("compose_text_post")
+    reply = claude.complete(prompt="compose_text_post", prompt_version=version, system=system,
+                            content=[{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
+                            max_tokens=1500, refs={"media_id": media_id, "kind": "text"})
+    data = _json_object(reply.text)
+    caption = str(data.get("caption", "")).strip()
+    hashtags = [str(t).lstrip("#").strip() for t in data.get("hashtags", []) if str(t).strip()][:8]
+    if not caption:
+        raise ClassPostError("the caption came back empty")
+    for url in URL_PATTERN.findall(text):
+        if url not in caption:
+            caption = f"{caption}\n{url}"
+
+    held = flag_reason(caption)
+    if held is None:
+        stated = times_in(caption) - {local.strftime("%H:%M")}
+        if stated:
+            held = f"states a time other than {time_text}: {', '.join(sorted(stated))}"
+    post = Post(
+        status=PostStatus.NEEDS_HUMAN.value if held else PostStatus.DRAFT.value,
+        platforms=["instagram"],
+        scheduled_at=None,
+        caption=caption, hashtags=hashtags, media_ids=[media_id], flag_reason=held,
+        source_refs={"batch": local.strftime("%Y-%m"), "kind": "text", "class_set_ids": [],
+                     "class_date": local.date().isoformat(), "post_type": "announcement",
+                     "prompt_version": version},
+    )
+    session.add(post)
+    session.commit()
+    return post
+
+
+def _voice_guide(session: Session) -> str:
+    row = session.get(Setting, "voice_guide")
+    return row.value_json if row else ""

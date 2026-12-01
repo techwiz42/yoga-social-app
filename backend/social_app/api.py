@@ -102,6 +102,13 @@ class SinglePostBody(BaseModel):
     time: str = Field(pattern=r"^\d{2}:\d{2}$")
 
 
+class TextPostBody(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    media_id: int
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str = Field(pattern=r"^\d{2}:\d{2}$")
+
+
 class DraftBody(BaseModel):
     year: int | None = None
     month: int | None = Field(default=None, ge=1, le=12)
@@ -464,6 +471,28 @@ def create_app(deps: AppDeps) -> FastAPI:
         from .class_posts import suggested_dates
 
         return [d.isoformat() for d in suggested_dates(deps.clock().date())]
+
+    @app.post("/api/posts/from-text")
+    def create_text_post(body: TextPostBody, user: auth.User = Depends(get_user),
+                         session: Session = Depends(session_scope)):
+        """A draft written from the studio's own words, with no class set."""
+        from datetime import datetime as _datetime
+
+        from .class_posts import ClassPostError, compose_from_text
+
+        if deps.claude is None:
+            raise HTTPException(status_code=503, detail="drafting is not configured")
+        try:
+            when = _datetime.fromisoformat(f"{body.date}T{body.time}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="date or time is not valid")
+        try:
+            post = compose_from_text(session, deps.claude, body.text, body.media_id, when, deps.clock())
+        except ClassPostError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        session.add(AuditEntry(actor=user.role, action="compose_text_post", target=f"post:{post.id}"))
+        session.commit()
+        return _post_view(post)
 
     @app.post("/api/class-posts")
     def create_class_post(body: ClassPostBody, user: auth.User = Depends(get_user),

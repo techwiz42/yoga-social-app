@@ -14,6 +14,7 @@ ACTIVE_VERSIONS = {
     "learn_tone": "v1",
     "learn_images": "v1",
     "score_style": "v1",
+    "compose_text_post": "v1",
 }
 
 

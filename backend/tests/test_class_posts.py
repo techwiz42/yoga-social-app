@@ -176,3 +176,31 @@ def test_a_post_can_use_several_class_sets_and_its_publish_date_is_separate_from
     set_publish_date(session, post, datetime(2026, 11, 20, 9, 0), "owner")
     assert post.scheduled_at == datetime(2026, 11, 20, 17, 0)
     assert post.source_refs["class_date"] == "2026-12-02"
+
+
+def test_a_text_draft_keeps_the_web_address_exactly_as_typed(session, session_factory):
+    from social_app.class_posts import compose_from_text
+    from social_app.db import utcnow
+    from social_app.models import Media
+
+    session.add(Media(id=41, drive_file_id="f41", sha256="t" * 64, width=800, height=600, score=7.0,
+                      people_present=False, has_release=False, notes="Mats."))
+    session.commit()
+    claude, api = make_claude(session_factory, [text_reply('{"caption": "A workshop for mopey mopes. Come sit with us.", "hashtags": ["workshop"]}')])
+    post = compose_from_text(session, claude, "a workshop for mopey mopes at https://mopey.mopes.com", 41,
+                             datetime(2026, 12, 9, 18, 0), datetime(2026, 11, 1))
+    assert "https://mopey.mopes.com" in post.caption
+    assert post.status == "draft" and post.scheduled_at is None
+    assert post.source_refs["kind"] == "text" and post.source_refs["class_set_ids"] == []
+
+
+def test_a_text_draft_that_states_another_time_is_held(session, session_factory):
+    from social_app.class_posts import compose_from_text
+    from social_app.models import Media
+
+    session.add(Media(id=42, drive_file_id="f42", sha256="u" * 64, width=800, height=600, score=7.0,
+                      people_present=False, has_release=False, notes="Mats."))
+    session.commit()
+    claude, _ = make_claude(session_factory, [text_reply('{"caption": "Join us at 7:30 PM.", "hashtags": []}')])
+    post = compose_from_text(session, claude, "a workshop", 42, datetime(2026, 12, 9, 18, 0), datetime(2026, 11, 1))
+    assert post.status == "needs_human" and "19:30" in post.flag_reason
