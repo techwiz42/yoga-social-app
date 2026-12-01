@@ -136,3 +136,6 @@ button.icon, .icon-button { width: 36px; height: 36px; padding: 0; font-size: 1.
 .publish-date .save-date { padding: 0 16px; }
 
 .icon-pair { display: inline-flex; align-items: center; gap: 2px; }
+
+.drop-zone { margin: 8px 0; padding: 14px; border: 2px dashed var(--line); border-radius: 10px; text-align: center; color: var(--muted); font-size: 0.9em; }
+.drop-zone.dragging { border-color: var(--accent); color: var(--accent); }

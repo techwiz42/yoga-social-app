@@ -13,13 +13,32 @@ export function PhotoLibrary({ selectedId, onSelect }: { selectedId: number | nu
 
   const choices = media.filter((m) => m.score !== null || m.kind === "video");
 
-  async function upload(file: File) {
+  const [progress, setProgress] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  /** Several files at once, one after another; each failure is reported by name. */
+  async function upload(files: File[]) {
+    const usable = files.filter((f) => /\.(jpe?g|png|mp4|mov)$/i.test(f.name) || f.type.startsWith("image/") || f.type.startsWith("video/"));
+    if (usable.length === 0) {
+      setError("Only JPEG, PNG, MP4 and MOV files can be uploaded.");
+      return;
+    }
     setError(null);
+    const failures: string[] = [];
+    for (let i = 0; i < usable.length; i++) {
+      setProgress(`Uploading ${i + 1} of ${usable.length}…`);
+      try {
+        await uploadMedia(usable[i]);
+      } catch (e) {
+        failures.push(`${usable[i].name}: ${e instanceof ApiError ? e.message : errorText(e)}`);
+      }
+    }
+    setProgress(null);
+    if (failures.length > 0) setError(failures.join(" "));
     try {
-      await uploadMedia(file);
       setMedia(await api.media());
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : errorText(e));
+      setError(errorText(e));
     }
   }
 
@@ -42,17 +61,33 @@ export function PhotoLibrary({ selectedId, onSelect }: { selectedId: number | nu
           {showLibrary ? "Hide photo library" : `Show photo library (${choices.length})`}
         </button>
         <label className="upload">
-          Upload a photo or video
+          Upload photos or videos
           <input
             type="file"
+            multiple
             accept="image/jpeg,image/png,video/mp4,video/quicktime"
+            disabled={progress !== null}
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void upload(file);
+              const files = Array.from(e.target.files ?? []);
+              if (files.length > 0) void upload(files);
               e.target.value = "";
             }}
           />
         </label>
+        {progress && <span className="muted small">{progress}</span>}
+      </div>
+      <div
+        className={dragging ? "drop-zone dragging" : "drop-zone"}
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const files = Array.from(e.dataTransfer.files);
+          if (files.length > 0) void upload(files);
+        }}
+      >
+        Drop photos or videos here, for example from the Photos app.
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       {showLibrary && (
