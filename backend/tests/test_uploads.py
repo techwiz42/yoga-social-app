@@ -190,3 +190,14 @@ def test_delete_waiting_removes_drafts_for_the_month_and_leaves_approved_posts(s
     from social_app.review import ReviewError
     with pytest.raises(ReviewError):
         delete_post(session, scheduled, "owner")
+
+
+def test_uploading_a_removed_file_again_brings_it_back_into_the_library(session, tmp_path):
+    from social_app.media_store import save_upload
+
+    data = photo_bytes()
+    first = save_upload(session, str(tmp_path / "uploads"), "back.jpg", data, NOW)
+    first.hidden = True
+    session.commit()
+    again = save_upload(session, str(tmp_path / "uploads"), "back.jpg", data, NOW)
+    assert again.id == first.id and again.hidden is False

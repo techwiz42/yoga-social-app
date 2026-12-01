@@ -89,6 +89,10 @@ def save_upload(session: Session, upload_dir: str, filename: str, data: bytes, n
     digest = hashlib.sha256(data).hexdigest()
     existing = session.scalar(select(Media).where(Media.sha256 == digest, Media.drive_file_id.like(f"{UPLOAD_PREFIX}%")))
     if existing is not None:
+        # The same file uploaded again brings it back into the library if it was removed earlier.
+        if existing.hidden:
+            existing.hidden = False
+            session.commit()
         return existing
 
     folder = Path(upload_dir)

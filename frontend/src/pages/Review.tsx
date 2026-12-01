@@ -14,10 +14,13 @@ import {
   STATUS_LABEL,
 } from "../lib/posts";
 
-function monthOptions(now: Date): string[] {
+/** This month and the following months, as YYYY-MM keys. */
+function monthRange(now: Date, count: number): string[] {
   const [year, month] = currentMonthKey(now).split("-").map(Number);
-  const next = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
-  return [currentMonthKey(now), next];
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.UTC(year, month - 1 + i, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  });
 }
 
 function monthLabel(key: string): string {
@@ -26,8 +29,9 @@ function monthLabel(key: string): string {
 }
 
 export function Review({ role }: { role: Role }) {
-  const months = useMemo(() => monthOptions(new Date()), []);
-  const [month, setMonth] = useState(months[0]);
+  const candidates = useMemo(() => monthRange(new Date(), 13), []);
+  const [months, setMonths] = useState<string[]>([candidates[0]]);
+  const [month, setMonth] = useState(candidates[0]);
   const [chosen, setChosen] = useState(false);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [media, setMedia] = useState<MediaItem[]>([]);
@@ -47,19 +51,20 @@ export function Review({ role }: { role: Role }) {
     if (chosen) return;
     let cancelled = false;
     (async () => {
-      for (const candidate of months) {
-        const found = await api.posts(candidate).catch(() => []);
-        if (found.length > 0) {
-          if (!cancelled) setMonth(candidate);
-          break;
-        }
+      // Every month that has posts is offered; the page opens on the earliest one.
+      const counts = await Promise.all(candidates.map((c) => api.posts(c).then((p) => p.length).catch(() => 0)));
+      const withPosts = candidates.filter((_, i) => counts[i] > 0);
+      const list = withPosts.includes(candidates[0]) ? withPosts : [candidates[0], ...withPosts];
+      if (!cancelled) {
+        setMonths(list);
+        setMonth(withPosts[0] ?? candidates[0]);
+        setChosen(true);
       }
-      if (!cancelled) setChosen(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [chosen, months]);
+  }, [chosen, candidates]);
 
   useEffect(() => {
     if (chosen) void load();
