@@ -561,6 +561,10 @@ def create_app(deps: AppDeps) -> FastAPI:
                 reel = save_upload(session, deps.upload_dir, "reel.mp4", out.read_bytes(), deps.clock())
             except UploadError as exc:
                 raise HTTPException(status_code=409, detail=str(exc))
+        # A reel belongs to its post: it is kept out of the photo library.
+        reel.hidden = True
+        reel.notes = "Reel from photo"
+        session.commit()
         post.media_ids = [reel.id]
         post.source_refs = {**(post.source_refs or {}), "reel_from_photo": True}
         session.add(AuditEntry(actor=actor, action="make_reel", target=f"post:{post.id}"))
