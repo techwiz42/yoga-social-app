@@ -214,3 +214,31 @@ def render_still_reel(photo: bytes, caption: str, font_path: str, seconds: float
             filters = "[0:v]scale=1080:1350,setsar=1[base];[base][1:v]overlay=0:0[out]"
         _run_ffmpeg([*args, "-filter_complex", filters, "-map", "[out]", "-r", "30", "-c:v", "libx264",
                      "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)])
+
+
+def mix_track(video: bytes, track: bytes) -> bytes:
+    """The video with the music track as its sound, for review only. The track is cut to the video's length."""
+    with tempfile.TemporaryDirectory() as folder:
+        video_path, track_path, out = Path(folder) / "video.mp4", Path(folder) / "track.mp4", Path(folder) / "mixed.mp4"
+        video_path.write_bytes(video)
+        track_path.write_bytes(track)
+        _run_ffmpeg(["-i", str(video_path), "-i", str(track_path), "-map", "0:v", "-map", "1:a",
+                     "-c:v", "copy", "-c:a", "aac", "-shortest", "-movflags", "+faststart", str(out)])
+        return out.read_bytes()
+
+
+TRACK_HOST_SUFFIX = ".fbcdn.net"
+
+
+def fetch_track(url: str) -> bytes:
+    """The music preview from Meta's audio library. Only Meta's own media hosts are fetched."""
+    import httpx
+    from urllib.parse import urlsplit
+
+    host = urlsplit(url).hostname or ""
+    if urlsplit(url).scheme != "https" or not host.endswith(TRACK_HOST_SUFFIX):
+        raise UploadError("the track's preview is not from Meta's music library")
+    response = httpx.get(url, timeout=60, follow_redirects=False)
+    if response.status_code != 200 or not response.content:
+        raise UploadError("the track's preview could not be downloaded")
+    return response.content

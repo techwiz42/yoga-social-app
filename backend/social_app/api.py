@@ -452,6 +452,15 @@ def create_app(deps: AppDeps) -> FastAPI:
             raise HTTPException(status_code=404, detail="video not found")
         data = post_video_bytes(media, post.caption, deps.upload_dir, deps.font_path,
                                 prerendered=bool((post.source_refs or {}).get("reel_from_photo")))
+        track_url = (post.source_refs or {}).get("audio_preview_url")
+        if track_url:
+            # Review only: the track is mixed into the picture so they play together. Publishing uses Instagram's copy.
+            from .media_store import UploadError, fetch_track, mix_track
+
+            try:
+                data = mix_track(data, fetch_track(track_url))
+            except UploadError as exc:
+                raise HTTPException(status_code=502, detail=str(exc))
         return Response(content=data, media_type="video/mp4", headers={"Cache-Control": "private, max-age=300"})
 
     @app.get("/api/media/{media_id}/file")

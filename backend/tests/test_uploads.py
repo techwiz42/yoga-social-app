@@ -238,3 +238,20 @@ def test_a_reel_made_from_a_photo_is_served_as_it_is(tmp_path):
     (folder / "reel.mp4").write_bytes(b"already-rendered reel bytes")
     media = Media(id=99, drive_file_id="upload:reel.mp4", sha256="z" * 64, kind="video", width=1080, height=1350)
     assert post_video_bytes(media, "Caption.", str(folder), "/no/font.ttf", prerendered=True) == b"already-rendered reel bytes"
+
+
+def test_the_review_preview_plays_the_music_track_with_the_picture(tmp_path):
+    from social_app.media_store import mix_track, video_size
+
+    picture = make_video(tmp_path / "picture.mp4", 4)
+    track_path = tmp_path / "track.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=6",
+                    "-c:a", "aac", str(track_path)], check=True, capture_output=True, timeout=120)
+    track = track_path.read_bytes()
+    mixed = tmp_path / "mixed.mp4"
+    mixed.write_bytes(mix_track(picture, track))
+    duration, width, height = video_size(mixed)
+    assert (width, height) == (320, 240) and 3.5 <= duration <= 4.5
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type",
+                            "-of", "csv=p=0", str(mixed)], capture_output=True, text=True)
+    assert "audio" in probe.stdout
