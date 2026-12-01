@@ -450,7 +450,8 @@ def create_app(deps: AppDeps) -> FastAPI:
         media = session.get(Media, post.media_ids[0]) if post and post.media_ids else None
         if media is None or media.kind != "video" or not deps.font_path or not deps.upload_dir:
             raise HTTPException(status_code=404, detail="video not found")
-        data = post_video_bytes(media, post.caption, deps.upload_dir, deps.font_path)
+        data = post_video_bytes(media, post.caption, deps.upload_dir, deps.font_path,
+                                prerendered=bool((post.source_refs or {}).get("reel_from_photo")))
         return Response(content=data, media_type="video/mp4", headers={"Cache-Control": "private, max-age=300"})
 
     @app.get("/api/media/{media_id}/file")
@@ -540,6 +541,7 @@ def create_app(deps: AppDeps) -> FastAPI:
             except UploadError as exc:
                 raise HTTPException(status_code=409, detail=str(exc))
         post.media_ids = [reel.id]
+        post.source_refs = {**(post.source_refs or {}), "reel_from_photo": True}
         session.add(AuditEntry(actor=actor, action="make_reel", target=f"post:{post.id}"))
         session.commit()
 

@@ -113,6 +113,9 @@ def edit(session: Session, post: Post, caption: str, hashtags: list[str], actor:
 
 
 def swap_media(session: Session, post: Post, media_ids: list[int], actor: str) -> None:
+    # A post that was a reel made from a photo is no longer that once its picture is changed.
+    if post.source_refs and "reel_from_photo" in post.source_refs:
+        post.source_refs = {k: v for k, v in post.source_refs.items() if k != "reel_from_photo"}
     if not media_ids:
         raise ReviewError("a post needs at least one photo")
     for media_id in media_ids:

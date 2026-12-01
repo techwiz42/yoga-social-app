@@ -228,3 +228,13 @@ def test_a_reel_is_as_long_as_its_track_but_never_over_sixty_seconds():
     assert reel_seconds(180) == 60
     assert reel_seconds(1) == 3
     assert reel_seconds(None) == 10
+
+
+def test_a_reel_made_from_a_photo_is_served_as_it_is(tmp_path):
+    from social_app.media_store import post_video_bytes
+
+    folder = tmp_path / "uploads"
+    folder.mkdir()
+    (folder / "reel.mp4").write_bytes(b"already-rendered reel bytes")
+    media = Media(id=99, drive_file_id="upload:reel.mp4", sha256="z" * 64, kind="video", width=1080, height=1350)
+    assert post_video_bytes(media, "Caption.", str(folder), "/no/font.ttf", prerendered=True) == b"already-rendered reel bytes"

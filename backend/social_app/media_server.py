@@ -41,7 +41,8 @@ def build_router(
             if release_problem(media.people_present, media.has_release) is not None:
                 raise HTTPException(status_code=403)
             caption = post.caption
-        data = post_video_bytes(media, caption, upload_dir, font_path)
+            prerendered = bool((post.source_refs or {}).get("reel_from_photo"))
+        data = post_video_bytes(media, caption, upload_dir, font_path, prerendered=prerendered)
         return Response(content=data, media_type="video/mp4", headers={"Cache-Control": "no-store"})
 
     @router.get("/media/{media_id}/{fmt}")

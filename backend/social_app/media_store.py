@@ -172,8 +172,11 @@ def render_post_video(source: Path, caption: str, font_path: str, out: Path) -> 
                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", str(out)])
 
 
-def post_video_bytes(media: Media, caption: str, upload_dir: str, font_path: str) -> bytes:
-    """The video as this post will publish it. Rendered once per caption and cached on the server."""
+def post_video_bytes(media: Media, caption: str, upload_dir: str, font_path: str, prerendered: bool = False) -> bytes:
+    """The video as this post will publish it. Rendered once per caption and cached on the server. A reel made from a
+    photo already has its headline and length, so it is served as it is."""
+    if prerendered:
+        return (Path(upload_dir) / media.drive_file_id[len(UPLOAD_PREFIX):]).read_bytes()
     import hashlib as _hashlib
 
     source = Path(upload_dir) / media.drive_file_id[len(UPLOAD_PREFIX):]
