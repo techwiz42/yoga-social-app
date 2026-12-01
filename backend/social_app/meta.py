@@ -71,11 +71,12 @@ class MetaClient:
                     sorted(first.keys()) if isinstance(first, dict) else type(first).__name__)
         tracks = []
         for item in items:
-            if not item.get("id"):
+            track_id = item.get("audio_id") or item.get("id")
+            if not track_id:
                 continue
-            tracks.append({"id": str(item["id"]),
+            tracks.append({"id": str(track_id),
                            "title": str(item.get("title") or item.get("name") or "Untitled track"),
-                           "artist": str(item.get("artist") or item.get("author") or "")})
+                           "artist": str(item.get("display_artist") or item.get("artist") or "")})
         return tracks
 
     def list_comments(self, platform: str, platform_post_id: str) -> list[IncomingComment]:
