@@ -60,23 +60,23 @@ def test_a_photo_is_uploaded_and_read_back(client, session_factory, tmp_path):
         assert MediaFiles(None, str(tmp_path / "uploads")).download(media.drive_file_id) == photo_bytes()
 
 
-def test_a_video_of_twenty_seconds_or_less_is_accepted(client, tmp_path):
+def test_a_video_of_sixty_seconds_or_less_is_accepted(client, tmp_path):
     clip = make_video(tmp_path / "short.mp4", 3)
     response = client.post("/api/media/upload", files={"file": ("short.mp4", clip, "video/mp4")})
     assert response.status_code == 200 and response.json()["kind"] == "video"
 
 
-def test_a_video_longer_than_twenty_seconds_is_trimmed_to_twenty(client, session_factory, tmp_path):
+def test_a_video_longer_than_sixty_seconds_is_trimmed_to_sixty(client, session_factory, tmp_path):
     from social_app.media_store import video_size
 
-    clip = make_video(tmp_path / "long.mp4", 25)
+    clip = make_video(tmp_path / "long.mp4", 65)
     response = client.post("/api/media/upload", files={"file": ("long.mp4", clip, "video/mp4")})
     assert response.status_code == 200
     with session_factory() as session:
         media = session.get(Media, response.json()["id"])
     stored = tmp_path / "uploads" / media.drive_file_id[len("upload:"):]
     duration, width, height = video_size(stored)
-    assert 19.5 <= duration <= 20.5
+    assert 59.5 <= duration <= 60.5
 
 
 def test_a_video_post_carries_its_headline_across_the_whole_clip(session, tmp_path):
@@ -201,3 +201,12 @@ def test_uploading_a_removed_file_again_brings_it_back_into_the_library(session,
     session.commit()
     again = save_upload(session, str(tmp_path / "uploads"), "back.jpg", data, NOW)
     assert again.id == first.id and again.hidden is False
+
+
+def test_a_still_photo_becomes_a_short_silent_reel_with_its_headline(tmp_path):
+    from social_app.media_store import render_still_reel, video_size
+
+    out = tmp_path / "reel.mp4"
+    render_still_reel(photo_bytes(), "Come as you are.", "/System/Library/Fonts/Supplemental/Arial Bold.ttf", 6.0, out)
+    duration, width, height = video_size(out)
+    assert (width, height) == (1080, 1350) and 5.5 <= duration <= 6.5

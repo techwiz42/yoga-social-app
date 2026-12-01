@@ -136,6 +136,7 @@ def _post_view(post: Post) -> dict[str, Any]:
         "post_type": post.source_refs.get("post_type"), "class_date": post.source_refs.get("class_date"),
         "error": post.error,
         "audio_title": post.source_refs.get("audio_title"),
+        "audio_preview_url": post.source_refs.get("audio_preview_url"),
     }
 
 
@@ -496,9 +497,43 @@ def create_app(deps: AppDeps) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"the music library could not be searched: {exc}")
 
+    class ReelBody(BaseModel):
+        seconds: int = Field(default=10, ge=3, le=60)
+
+    @app.post("/api/posts/{post_id}/make-reel")
+    def make_reel(post_id: int, body: ReelBody, user: auth.User = Depends(get_user),
+                  session: Session = Depends(session_scope)):
+        """Turn this post's photo into a short video with its headline, ready for music. The result is a video post."""
+        import tempfile
+        from pathlib import Path
+
+        from .media_store import UploadError, render_still_reel, save_upload
+
+        post = post_or_404(session, post_id)
+        media = session.get(Media, post.media_ids[0]) if post.media_ids else None
+        if media is None or media.kind != "photo":
+            raise HTTPException(status_code=409, detail="only a photo post can be made into a reel")
+        if post.status not in ("draft", "approved", "needs_human"):
+            raise HTTPException(status_code=409, detail=f"a {post.status} post cannot be changed")
+        if deps.drive is None or not deps.font_path or not deps.upload_dir:
+            raise HTTPException(status_code=503, detail="reels are not configured")
+        photo = deps.drive.download(media.drive_file_id)
+        with tempfile.TemporaryDirectory(dir=deps.upload_dir) as folder:
+            out = Path(folder) / "reel.mp4"
+            try:
+                render_still_reel(photo, post.caption, deps.font_path, float(body.seconds), out)
+                reel = save_upload(session, deps.upload_dir, "reel.mp4", out.read_bytes(), deps.clock())
+            except UploadError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
+        post.media_ids = [reel.id]
+        session.add(AuditEntry(actor=user.role, action="make_reel", target=f"post:{post.id}"))
+        session.commit()
+        return _post_view(post)
+
     class AudioBody(BaseModel):
         audio_id: str | None = Field(default=None, max_length=64)
         title: str | None = Field(default=None, max_length=200)
+        preview_url: str | None = Field(default=None, max_length=2000)
 
     @app.put("/api/posts/{post_id}/audio")
     def set_audio(post_id: int, body: AudioBody, user: auth.User = Depends(get_user),
@@ -513,9 +548,11 @@ def create_app(deps: AppDeps) -> FastAPI:
         refs = dict(post.source_refs or {})
         if body.audio_id:
             refs["audio_id"], refs["audio_title"] = body.audio_id, body.title or "Music"
+            if body.preview_url and body.preview_url.startswith("https://"):
+                refs["audio_preview_url"] = body.preview_url
         else:
-            refs.pop("audio_id", None)
-            refs.pop("audio_title", None)
+            for key in ("audio_id", "audio_title", "audio_preview_url"):
+                refs.pop(key, None)
         post.source_refs = refs
         session.add(AuditEntry(actor=user.role, action="set_audio", target=f"post:{post.id}"))
         session.commit()

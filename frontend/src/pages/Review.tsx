@@ -188,6 +188,9 @@ function AudioPicker({ post, onAction }: { post: Post; onAction: CardProps["onAc
 
   return (
     <div className="audio-picker">
+      {post.audio_title && post.audio_preview_url && (
+        <audio controls preload="none" src={post.audio_preview_url} aria-label={`Preview of ${post.audio_title}`} />
+      )}
       <p className="small">
         Music: {post.audio_title ?? "none"}
         {post.audio_title && (
@@ -207,7 +210,8 @@ function AudioPicker({ post, onAction }: { post: Post; onAction: CardProps["onAc
         <ul className="list">
           {tracks.map((t) => (
             <li key={t.id}>
-              <button className="compact" onClick={() => onAction(() => api.setAudio(post.id, t.id, t.title), "Music added.")}>
+              <button className="compact"
+                onClick={() => onAction(() => api.setAudio(post.id, t.id, t.title, t.preview_url || null), "Music added.")}>
                 {t.title}{t.artist ? ` · ${t.artist}` : ""}
               </button>
             </li>
@@ -378,6 +382,9 @@ export function PostCard({ post, media, onAction }: CardProps) {
           <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />
         )}
         {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}
+        {canEdit(post.status) && first?.kind === "photo" && (
+          <button onClick={() => onAction(() => api.makeReel(post.id, 10), "Reel made. Add music below.")}>Make a reel</button>
+        )}
         {canApprove(post.status) && post.scheduled_at && (
           <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>
         )}

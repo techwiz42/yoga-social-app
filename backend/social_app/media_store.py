@@ -16,7 +16,7 @@ from .models import Media
 
 UPLOAD_PREFIX = "upload:"
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
-MAX_VIDEO_SECONDS = 20.0
+MAX_VIDEO_SECONDS = 60.0
 PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 VIDEO_EXTENSIONS = {".mp4", ".mov"}
 
@@ -184,3 +184,28 @@ def post_video_bytes(media: Media, caption: str, upload_dir: str, font_path: str
         render_post_video(source, caption, font_path, partial)
         partial.replace(out)
     return out.read_bytes()
+
+
+def render_still_reel(photo: bytes, caption: str, font_path: str, seconds: float, out: Path) -> None:
+    """A still photo as a short video: the 4:5 crop held for `seconds`, with the headline panel over it and no sound.
+    Music is added when the Reel is published."""
+    from PIL import Image
+
+    from .photos import render_formats
+    from .post_image import headline_panel
+
+    with tempfile.TemporaryDirectory() as folder:
+        still = Path(folder) / "still.jpg"
+        still.write_bytes(render_formats(photo)["4:5"])
+        frame = Image.open(still).convert("RGB")
+        panel = headline_panel(caption, font_path, frame)
+        args = ["-loop", "1", "-t", str(seconds), "-i", str(still)]
+        if panel is None:
+            filters = "[0:v]scale=1080:1350,setsar=1[out]"
+        else:
+            panel_path = Path(folder) / "panel.png"
+            panel_path.write_bytes(panel)
+            args += ["-i", str(panel_path)]
+            filters = "[0:v]scale=1080:1350,setsar=1[base];[base][1:v]overlay=0:0[out]"
+        _run_ffmpeg([*args, "-filter_complex", filters, "-map", "[out]", "-r", "30", "-c:v", "libx264",
+                     "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)])
