@@ -90,8 +90,8 @@ class SearchBody(BaseModel):
 class ClassPostBody(BaseModel):
     class_set_ids: list[int] = Field(min_length=1, max_length=6)
     media_id: int
-    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    time: str = Field(pattern=r"^\d{2}:\d{2}$")
+    date: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    time: str = Field(default="", pattern=r"^(\d{2}:\d{2})?$")
 
 
 class SinglePostBody(BaseModel):
@@ -105,13 +105,25 @@ class SinglePostBody(BaseModel):
 class TextPostBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     media_id: int
-    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    time: str = Field(pattern=r"^\d{2}:\d{2}$")
+    date: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    time: str = Field(default="", pattern=r"^(\d{2}:\d{2})?$")
 
 
 class DraftBody(BaseModel):
     year: int | None = None
     month: int | None = Field(default=None, ge=1, le=12)
+
+
+def _event_time(date_text: str, time_text: str):
+    """The event's date and time, or None when no time is given: then no event date or time goes on the post."""
+    from datetime import datetime as _datetime
+
+    if not time_text:
+        return None
+    try:
+        return _datetime.fromisoformat(f"{date_text}T{time_text}")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="date or time is not valid")
 
 
 def _post_view(post: Post) -> dict[str, Any]:
@@ -482,10 +494,7 @@ def create_app(deps: AppDeps) -> FastAPI:
 
         if deps.claude is None:
             raise HTTPException(status_code=503, detail="drafting is not configured")
-        try:
-            when = _datetime.fromisoformat(f"{body.date}T{body.time}")
-        except ValueError:
-            raise HTTPException(status_code=400, detail="date or time is not valid")
+        when = _event_time(body.date, body.time)
         try:
             post = compose_from_text(session, deps.claude, body.text, body.media_id, when, deps.clock())
         except ClassPostError as exc:
@@ -503,10 +512,7 @@ def create_app(deps: AppDeps) -> FastAPI:
 
         if deps.claude is None:
             raise HTTPException(status_code=503, detail="drafting is not configured")
-        try:
-            when = _datetime.fromisoformat(f"{body.date}T{body.time}")
-        except ValueError:
-            raise HTTPException(status_code=400, detail="date or time is not valid")
+        when = _event_time(body.date, body.time)
         try:
             post = compose(session, deps.claude, body.class_set_ids, body.media_id, when, deps.clock())
         except ClassPostError as exc:

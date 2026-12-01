@@ -42,12 +42,16 @@ def _json_object(text: str) -> dict:
         raise ClassPostError(f"the model reply was not valid JSON: {exc}") from exc
 
 
-def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id: int, when: datetime,
+def _pacific_month(now: datetime) -> str:
+    return now.replace(tzinfo=ZoneInfo("UTC")).astimezone(PACIFIC).strftime("%Y-%m")
+
+
+def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id: int, when: datetime | None,
             now: datetime) -> Post:
     """Draft one class post for a chosen set, photo and time. The caption comes from the set's summary; it goes into
     review as a draft, or is held for a human if it breaks a rule."""
-    local = when.replace(tzinfo=PACIFIC)
-    if local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None) <= now:
+    local = when.replace(tzinfo=PACIFIC) if when is not None else None
+    if local is not None and local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None) <= now:
         raise ClassPostError("that time has already passed")
     class_sets = [session.get(ClassSet, set_id) for set_id in dict.fromkeys(class_set_ids)]
     if not class_sets or any(row is None for row in class_sets):
@@ -61,15 +65,17 @@ def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id
     if problem:
         raise ClassPostError(f"that photo cannot be used: {problem}")
 
-    time_text = local.strftime("%I:%M %p").lstrip("0")
-    date_text = local.strftime("%A, %B %d, %Y").replace(" 0", " ")
+    time_text = local.strftime("%I:%M %p").lstrip("0") if local else ""
+    date_text = local.strftime("%A, %B %d, %Y").replace(" 0", " ") if local else ""
     voice = session.get(Setting, "voice_guide")
     payload = {
         # Poses, themes and intentions are left out on purpose: the caption must not name the practice's specifics.
         "classes": [{"title": row.title, "summary": row.summary} for row in class_sets],
-        "date": date_text, "time": time_text, "photo_notes": media.notes, "learned_style": style_notes(session),
+        "photo_notes": media.notes, "learned_style": style_notes(session),
         "voice_guide": voice.value_json if voice else "",
     }
+    if local is not None:
+        payload["date"], payload["time"] = date_text, time_text  # no event date or time goes on the post unless given
     version, system = prompts.load("compose_class_post")
     data = None
     for attempt in range(2):
@@ -90,7 +96,7 @@ def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id
         raise ClassPostError("the caption came back empty")
 
     held = flag_reason(caption)
-    if held is None:
+    if held is None and local is not None:
         stated = times_in(caption) - {local.strftime("%H:%M")}
         if stated:
             held = f"states a time other than {time_text}: {', '.join(sorted(stated))}"
@@ -99,8 +105,9 @@ def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id
         platforms=["instagram"],
         scheduled_at=None,  # the publish date is set on review; the class date is kept in source_refs
         caption=caption, hashtags=hashtags, media_ids=[media_id], flag_reason=held,
-        source_refs={"batch": local.strftime("%Y-%m"), "kind": "class", "class_set_ids": list(dict.fromkeys(class_set_ids)),
-                     "class_date": local.date().isoformat(), "post_type": "class_reminder",
+        source_refs={"batch": local.strftime("%Y-%m") if local else _pacific_month(now), "kind": "class",
+                     "class_set_ids": list(dict.fromkeys(class_set_ids)),
+                     "class_date": local.date().isoformat() if local else None, "post_type": "class_reminder",
                      "prompt_version": version},
     )
     session.add(post)
@@ -157,10 +164,11 @@ def set_publish_date(session: Session, post: Post, publish_at: datetime, actor: 
 URL_PATTERN = re.compile(r"https?://[^\s)\]>\"']+")
 
 
-def compose_from_text(session: Session, claude: Claude, text: str, media_id: int, when: datetime, now: datetime) -> Post:
+def compose_from_text(session: Session, claude: Claude, text: str, media_id: int, when: datetime | None,
+                      now: datetime) -> Post:
     """Draft a post from the studio's own words, with no class set. A web address in the words is kept exactly as typed."""
-    local = when.replace(tzinfo=PACIFIC)
-    if local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None) <= now:
+    local = when.replace(tzinfo=PACIFIC) if when is not None else None
+    if local is not None and local.astimezone(ZoneInfo("UTC")).replace(tzinfo=None) <= now:
         raise ClassPostError("that time has already passed")
     text = text.strip()
     if not text:
@@ -174,10 +182,12 @@ def compose_from_text(session: Session, claude: Claude, text: str, media_id: int
     if problem:
         raise ClassPostError(f"that photo cannot be used: {problem}")
 
-    time_text = local.strftime("%I:%M %p").lstrip("0")
-    date_text = local.strftime("%A, %B %d, %Y").replace(" 0", " ")
-    payload = {"description": text, "date": date_text, "time": time_text, "photo_notes": media.notes,
+    time_text = local.strftime("%I:%M %p").lstrip("0") if local else ""
+    date_text = local.strftime("%A, %B %d, %Y").replace(" 0", " ") if local else ""
+    payload = {"description": text, "photo_notes": media.notes,
                "learned_style": style_notes(session), "voice_guide": _voice_guide(session)}
+    if local is not None:
+        payload["date"], payload["time"] = date_text, time_text
     version, system = prompts.load("compose_text_post")
     reply = claude.complete(prompt="compose_text_post", prompt_version=version, system=system,
                             content=[{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
@@ -192,7 +202,7 @@ def compose_from_text(session: Session, claude: Claude, text: str, media_id: int
             caption = f"{caption}\n{url}"
 
     held = flag_reason(caption)
-    if held is None:
+    if held is None and local is not None:
         stated = times_in(caption) - {local.strftime("%H:%M")}
         if stated:
             held = f"states a time other than {time_text}: {', '.join(sorted(stated))}"
@@ -201,9 +211,9 @@ def compose_from_text(session: Session, claude: Claude, text: str, media_id: int
         platforms=["instagram"],
         scheduled_at=None,
         caption=caption, hashtags=hashtags, media_ids=[media_id], flag_reason=held,
-        source_refs={"batch": local.strftime("%Y-%m"), "kind": "text", "class_set_ids": [],
-                     "class_date": local.date().isoformat(), "post_type": "announcement",
-                     "prompt_version": version},
+        source_refs={"batch": local.strftime("%Y-%m") if local else _pacific_month(now), "kind": "text",
+                     "class_set_ids": [], "class_date": local.date().isoformat() if local else None,
+                     "post_type": "announcement", "prompt_version": version},
     )
     session.add(post)
     session.commit()

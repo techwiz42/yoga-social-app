@@ -204,3 +204,17 @@ def test_a_text_draft_that_states_another_time_is_held(session, session_factory)
     claude, _ = make_claude(session_factory, [text_reply('{"caption": "Join us at 7:30 PM.", "hashtags": []}')])
     post = compose_from_text(session, claude, "a workshop", 42, datetime(2026, 12, 9, 18, 0), datetime(2026, 11, 1))
     assert post.status == "needs_human" and "19:30" in post.flag_reason
+
+
+def test_a_post_without_an_event_time_carries_no_event_date_or_time(session, session_factory):
+    from social_app.class_posts import compose_from_text
+    from social_app.models import Media
+
+    session.add(Media(id=43, drive_file_id="f43", sha256="v" * 64, width=800, height=600, score=7.0,
+                      people_present=False, has_release=False, notes="Mats."))
+    session.commit()
+    claude, api = make_claude(session_factory, [text_reply('{"caption": "A workshop. Come sit with us.", "hashtags": []}')])
+    post = compose_from_text(session, claude, "a workshop for mopey mopes", 43, None, datetime(2026, 11, 1))
+    payload = json.loads(api.calls[0]["messages"][0]["content"][0]["text"])
+    assert "date" not in payload and "time" not in payload
+    assert post.source_refs["class_date"] is None and post.status == "draft"

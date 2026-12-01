@@ -78,12 +78,14 @@ export function CreatePost({ role }: { role: Role }) {
   async function draft() {
     if (photoId === null) return;
     if (setIds.length === 0 && intention.trim() === "") return;
+    // With no event time, no event date goes on the post either.
+    const eventDate = time ? date : "";
     setDrafting(true);
     setDraftMessage(null);
     try {
       const post = setIds.length > 0
-        ? await api.createClassPost({ class_set_ids: setIds, media_id: photoId, date, time })
-        : await api.createTextPost({ text: intention.trim(), media_id: photoId, date, time });
+        ? await api.createClassPost({ class_set_ids: setIds, media_id: photoId, date: eventDate, time })
+        : await api.createTextPost({ text: intention.trim(), media_id: photoId, date: eventDate, time });
       setMade(post);
       setDraftMessage({ tone: "info", text: "Drafted. It is in Review for approval." });
     } catch (e) {
@@ -163,7 +165,7 @@ export function CreatePost({ role }: { role: Role }) {
             </label>
           </div>
           <button className="primary"
-            disabled={drafting || (setIds.length === 0 && intention.trim() === "") || photoId === null || !date || !time}
+            disabled={drafting || (setIds.length === 0 && intention.trim() === "") || photoId === null}
             onClick={draft}>
             {drafting ? "Drafting…" : "Draft the post"}
           </button>
