@@ -64,7 +64,7 @@ class MetaClient:
             params["search_query"] = query.strip()
         body = self._request("GET", "/ig_audio", params=params)
         first = (body.get("data") or [None])[0] if isinstance(body.get("data"), list) else None
-        log.info("ig_audio reply shape: top-level keys=%s, data type=%s, items=%s, first item keys=%s",
+        log.warning("ig_audio reply shape: top-level keys=%s, data type=%s, items=%s, first item keys=%s",
                  sorted(body.keys()), type(body.get("data")).__name__,
                  len(body["data"]) if isinstance(body.get("data"), list) else "n/a",
                  sorted(first.keys()) if isinstance(first, dict) else type(first).__name__)
