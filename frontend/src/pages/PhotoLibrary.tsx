@@ -11,7 +11,7 @@ export function PhotoLibrary({ selectedId, onSelect }: { selectedId: number | nu
     api.media().then(setMedia).catch((e: unknown) => setError(errorText(e)));
   }, []);
 
-  const choices = media.filter((m) => m.score !== null || m.kind === "video");
+  const choices = media;
 
   const [progress, setProgress] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -102,7 +102,9 @@ export function PhotoLibrary({ selectedId, onSelect }: { selectedId: number | nu
                 onClick={() => onSelect(m.id)}
               >
                 <img src={`/api/media/${m.id}/thumbnail`} alt={`${m.kind === "video" ? "Video" : "Photo"} ${m.id}`} loading="lazy" />
-                <span className="small">{m.kind === "video" ? "Video" : "Photo"}</span>
+                <span className="small">
+                  {m.kind === "video" ? "Video" : m.score === null ? "Not yet reviewed" : "Photo"}
+                </span>
               </button>
               <button type="button" className="photo-remove" aria-label={`Remove photo ${m.id}`} title="Remove from library"
                 onClick={() => remove(m.id)}>×</button>

@@ -6,6 +6,7 @@ from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+import logging
 from typing import Any
 
 from datetime import timedelta
@@ -18,6 +19,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import auth, review
+
+log = logging.getLogger(__name__)
 from .claude import tokens_used_since
 from .class_sets import SearchError
 from .drafting import DraftRejected, MissingSetting, next_month
@@ -439,7 +442,16 @@ def create_app(deps: AppDeps) -> FastAPI:
             media = save_upload(session, deps.upload_dir, file.filename or "", data, deps.clock())
         except UploadError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
-        return {"id": media.id, "kind": media.kind, "width": media.width, "height": media.height}
+        if media.kind == "photo" and media.score is None and deps.claude is not None and deps.drive is not None:
+            # Review the photo at once, so it can be used without waiting for the background review.
+            from .photos import score_photo
+
+            try:
+                score_photo(session, deps.claude, media, deps.drive.download(media.drive_file_id))
+            except Exception as exc:  # the photo stays in the library, marked as not yet reviewed
+                log.warning("photo %s could not be reviewed on upload: %s", media.id, exc)
+        return {"id": media.id, "kind": media.kind, "width": media.width, "height": media.height,
+                "reviewed": media.score is not None}
 
     @app.get("/api/posts/{post_id}/video")
     def post_video(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
