@@ -194,6 +194,9 @@ def post_video_bytes(media: Media, caption: str, upload_dir: str, font_path: str
     return out.read_bytes()
 
 
+STILL_CLIP_SECONDS = 2
+
+
 def render_still_reel(photo: bytes, caption: str, font_path: str, seconds: float, out: Path) -> None:
     """A still photo as a short video: the 4:5 crop held for `seconds`, with the headline panel over it and no sound.
     Music is added when the Reel is published."""
@@ -207,7 +210,10 @@ def render_still_reel(photo: bytes, caption: str, font_path: str, seconds: float
         still.write_bytes(render_formats(photo)["4:5"])
         frame = Image.open(still).convert("RGB")
         panel = headline_panel(caption, font_path, frame)
-        args = ["-loop", "1", "-t", str(seconds), "-i", str(still)]
+        # The picture never changes, so encode one short clip and repeat it with stream copy. Encoding
+        # every frame of a 60-second Reel took minutes on the 2-vCPU VM.
+        clip = Path(folder) / "clip.mp4"
+        args = ["-loop", "1", "-t", str(STILL_CLIP_SECONDS), "-i", str(still)]
         if panel is None:
             filters = "[0:v]scale=1080:1350,setsar=1[out]"
         else:
@@ -216,7 +222,9 @@ def render_still_reel(photo: bytes, caption: str, font_path: str, seconds: float
             args += ["-i", str(panel_path)]
             filters = "[0:v]scale=1080:1350,setsar=1[base];[base][1:v]overlay=0:0[out]"
         _run_ffmpeg([*args, "-filter_complex", filters, "-map", "[out]", "-r", "30", "-c:v", "libx264",
-                     "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)])
+                     "-preset", "veryfast", "-tune", "stillimage", "-crf", "23", "-pix_fmt", "yuv420p", str(clip)])
+        _run_ffmpeg(["-stream_loop", "-1", "-i", str(clip), "-t", str(seconds), "-c", "copy",
+                     "-movflags", "+faststart", str(out)])
 
 
 def mix_track(video: bytes, track: bytes) -> bytes:

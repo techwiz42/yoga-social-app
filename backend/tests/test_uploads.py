@@ -212,6 +212,15 @@ def test_a_still_photo_becomes_a_short_silent_reel_with_its_headline(tmp_path):
     assert (width, height) == (1080, 1350) and 5.5 <= duration <= 6.5
 
 
+def test_a_sixty_second_still_reel_is_repeated_from_a_short_clip(tmp_path):
+    from social_app.media_store import render_still_reel, video_size
+
+    out = tmp_path / "long.mp4"
+    render_still_reel(photo_bytes(), "Come as you are.", "/System/Library/Fonts/Supplemental/Arial Bold.ttf", 60.0, out)
+    duration, width, height = video_size(out)
+    assert (width, height) == (1080, 1350) and 59.5 <= duration <= 60.5
+
+
 def test_the_same_reel_made_twice_does_not_clash_with_the_stored_file(session, tmp_path):
     from social_app.media_store import save_upload
 
