@@ -24,6 +24,8 @@ export interface Post {
   caption: string;
   hashtags: string[];
   media_ids: number[];
+  // Kind of each attached item, keyed by id; includes hidden items such as reels.
+  media_kinds?: Record<string, "photo" | "video">;
   flag_reason: string | null;
   batch: string | null;
   post_type: string | null;

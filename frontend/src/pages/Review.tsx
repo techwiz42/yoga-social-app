@@ -167,11 +167,19 @@ function PublishDate({ post, onAction }: { post: Post; onAction: CardProps["onAc
   );
 }
 
+// A media item the library list leaves out (a reel is hidden from the library) still belongs to its post.
+function hiddenMediaItem(post: Post, id: number): MediaItem | undefined {
+  const kind = post.media_kinds?.[String(id)];
+  if (kind !== "photo" && kind !== "video") return undefined;
+  return { id, kind, score: null, people_present: kind === "video", has_release: true, style_fit: null, notes: null };
+}
+
 function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean; onAction: CardProps["onAction"] }) {
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<AudioTrack[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState<string | null>(null);
+  const busy = busyLabel !== null;
   const [error, setError] = useState<string | null>(null);
 
   async function search() {
@@ -187,8 +195,8 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
     }
   }
 
-  async function change(action: () => Promise<unknown>, done: string) {
-    setBusy(true);
+  async function change(action: () => Promise<unknown>, done: string, label: string) {
+    setBusyLabel(label);
     setError(null);
     try {
       await action();
@@ -197,7 +205,7 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
     } catch (e) {
       setError(`The music was not changed: ${errorText(e)}`);
     } finally {
-      setBusy(false);
+      setBusyLabel(null);
     }
   }
 
@@ -210,7 +218,7 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
         Music: {post.audio_title ?? "none"}
         {post.audio_title && (
           <button className="compact" disabled={busy}
-            onClick={() => change(() => api.setAudio(post.id, null, null), "Music removed.")}>
+            onClick={() => change(() => api.setAudio(post.id, null, null), "Music removed.", "Removing music…")}>
             Remove music
           </button>
         )}
@@ -221,7 +229,14 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
           aria-label="Search Instagram music" />
         <button className="compact" disabled={searching || busy} onClick={search}>{searching ? "Searching…" : "Search music"}</button>
       </div>
-      {busy && <p className="muted small">{isPhoto ? "Making the Reel… (this can take a minute)" : "Saving…"}</p>}
+      {busyLabel && (
+        <div className="busy-modal" role="dialog" aria-modal="true" aria-live="polite" aria-label={busyLabel}>
+          <div className="busy-card">
+            <span className="spinner" aria-hidden="true" />
+            <p>{busyLabel}</p>
+          </div>
+        </div>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
       {tracks && tracks.length === 0 && <p className="muted">No tracks found.</p>}
       {tracks && tracks.length > 0 && (
@@ -231,7 +246,8 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
               <button className="compact" disabled={busy}
                 onClick={() => change(
                   () => api.setAudio(post.id, t.id, t.title, t.preview_url || null, t.duration_seconds || null),
-                  isPhoto ? "Music added; the picture is now a Reel." : "Music added.")}>
+                  isPhoto ? "Music added; the picture is now a Reel." : "Music added.",
+                  isPhoto ? "Adding music and making your Reel… this can take a minute" : "Adding music…")}>
                 {t.title}{t.artist ? ` · ${t.artist}` : ""}
               </button>
             </li>
@@ -294,7 +310,9 @@ export function PostCard({ post, media, onAction }: CardProps) {
   const [photo, setPhoto] = useState<number | null>(null);
 
   const scored = media.filter((m) => m.score !== null || m.kind === "video");
-  const photos = post.media_ids.map((id) => media.find((m) => m.id === id)).filter((m): m is MediaItem => m !== undefined);
+  const photos = post.media_ids
+    .map((id) => media.find((m) => m.id === id) ?? hiddenMediaItem(post, id))
+    .filter((m): m is MediaItem => m !== undefined);
   const first = photos[0];
 
   return (

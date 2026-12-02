@@ -139,3 +139,10 @@ button.icon, .icon-button { width: 36px; height: 36px; padding: 0; font-size: 1.
 
 .drop-zone { margin: 8px 0; padding: 14px; border: 2px dashed var(--line); border-radius: 10px; text-align: center; color: var(--muted); font-size: 0.9em; }
 .drop-zone.dragging { border-color: var(--accent); color: var(--accent); }
+
+.busy-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); padding: 16px; }
+.busy-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 320px; padding: 20px 24px; border-radius: 12px; background: var(--card); color: var(--ink); text-align: center; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
+.busy-card p { margin: 0; }
+.spinner { width: 36px; height: 36px; border: 4px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }

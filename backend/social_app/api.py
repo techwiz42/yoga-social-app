@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, object_session, sessionmaker
 
 from . import auth, review
 
@@ -142,7 +142,15 @@ def _event_time(date_text: str, time_text: str):
 
 
 def _post_view(post: Post) -> dict[str, Any]:
+    # The kind of each attached media item, hidden ones included: a reel is hidden from the library
+    # but still belongs to its post, and the review card needs to know what to show.
+    session = object_session(post)
+    media_kinds: dict[str, str] = {}
+    if session is not None and post.media_ids:
+        for media in session.scalars(select(Media).where(Media.id.in_(post.media_ids))).all():
+            media_kinds[str(media.id)] = media.kind
     return {
+        "media_kinds": media_kinds,
         "id": post.id, "status": post.status, "platforms": post.platforms,
         "scheduled_at": post.scheduled_at.isoformat() if post.scheduled_at else None,
         "caption": post.caption, "hashtags": post.hashtags, "media_ids": post.media_ids,
