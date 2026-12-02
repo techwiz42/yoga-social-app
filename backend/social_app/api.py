@@ -1,4 +1,5 @@
 import threading
+import time
 from collections import OrderedDict
 import csv
 import io
@@ -557,8 +558,12 @@ def create_app(deps: AppDeps) -> FastAPI:
         with tempfile.TemporaryDirectory(dir=deps.upload_dir) as folder:
             out = Path(folder) / "reel.mp4"
             try:
+                started = time.monotonic()
                 render_still_reel(photo, post.caption, deps.font_path, float(seconds), out)
+                rendered = time.monotonic()
                 reel = save_upload(session, deps.upload_dir, "reel.mp4", out.read_bytes(), deps.clock())
+                log.info("make_reel post=%s seconds=%s render=%.1fs save=%.1fs", post.id, seconds,
+                         rendered - started, time.monotonic() - rendered)
             except UploadError as exc:
                 raise HTTPException(status_code=409, detail=str(exc))
         # A reel belongs to its post: it is kept out of the photo library.
@@ -580,6 +585,7 @@ def create_app(deps: AppDeps) -> FastAPI:
     def set_audio(post_id: int, body: AudioBody, user: auth.User = Depends(get_user),
                   session: Session = Depends(session_scope)):
         """Choose the music for a video post, or clear it. Only video posts take music."""
+        started = time.monotonic()
         post = post_or_404(session, post_id)
         media = session.get(Media, post.media_ids[0]) if post.media_ids else None
         if media is None or media.kind not in ("photo", "video"):
@@ -600,6 +606,8 @@ def create_app(deps: AppDeps) -> FastAPI:
         post.source_refs = refs
         session.add(AuditEntry(actor=user.role, action="set_audio", target=f"post:{post.id}"))
         session.commit()
+        log.info("set_audio post=%s audio=%s total=%.1fs", post.id, bool(body.audio_id),
+                 time.monotonic() - started)
         return _post_view(post)
 
     @app.post("/api/posts/from-text")
