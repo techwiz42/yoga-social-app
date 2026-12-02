@@ -131,7 +131,10 @@ def save_upload(session: Session, upload_dir: str, filename: str, data: bytes, n
 
 
 def _run_ffmpeg(args: list[str]) -> None:
-    result = subprocess.run(["ffmpeg", "-v", "error", "-y", *args], capture_output=True, text=True, timeout=600)
+    # Renders run at the lowest CPU priority and on one thread, so the web app stays responsive on the
+    # 2-vCPU VM while a long photo Reel (up to 60 s) is encoded.
+    result = subprocess.run(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-threads", "1", *args],
+                            capture_output=True, text=True, timeout=600)
     if result.returncode != 0:
         raise UploadError(f"the video could not be processed: {result.stderr.strip()[-200:]}")
 
