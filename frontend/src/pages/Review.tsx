@@ -212,7 +212,7 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
   return (
     <div className="audio-picker">
       {post.audio_title && post.audio_preview_url && (
-        <audio controls preload="none" src={post.audio_preview_url} aria-label={`Preview of ${post.audio_title}`} />
+        <audio className="track-audio" controls preload="none" src={post.audio_preview_url} aria-label={`Preview of ${post.audio_title}`} />
       )}
       <p className="small">
         Music: {post.audio_title ?? "none"}
@@ -242,9 +242,9 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
       {tracks && tracks.length > 0 && (
         <ul className="list">
           {tracks.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} className="track-row">
               {t.preview_url && (
-                <audio controls preload="none" src={t.preview_url} aria-label={`Preview of ${t.title}`} />
+                <audio className="track-audio" controls preload="none" src={t.preview_url} aria-label={`Preview of ${t.title}`} />
               )}
               <button className="compact" disabled={busy}
                 onClick={() => change(
