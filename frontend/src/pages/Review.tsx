@@ -243,6 +243,9 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
         <ul className="list">
           {tracks.map((t) => (
             <li key={t.id}>
+              {t.preview_url && (
+                <audio controls preload="none" src={t.preview_url} aria-label={`Preview of ${t.title}`} />
+              )}
               <button className="compact" disabled={busy}
                 onClick={() => change(
                   () => api.setAudio(post.id, t.id, t.title, t.preview_url || null, t.duration_seconds || null),
