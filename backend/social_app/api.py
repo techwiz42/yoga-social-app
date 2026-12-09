@@ -1,3 +1,4 @@
+import math
 import threading
 import time
 from collections import OrderedDict
@@ -157,6 +158,8 @@ def _post_view(post: Post) -> dict[str, Any]:
         "flag_reason": post.flag_reason, "batch": post.source_refs.get("batch"),
         "post_type": post.source_refs.get("post_type"), "class_date": post.source_refs.get("class_date"),
         "error": post.error,
+        "voiceover": post.source_refs.get("voiceover"),
+        "reel_from_photo": bool(post.source_refs.get("reel_from_photo")),
         "audio_title": post.source_refs.get("audio_title"),
         "audio_preview_url": post.source_refs.get("audio_preview_url"),
     }
@@ -473,6 +476,7 @@ def create_app(deps: AppDeps) -> FastAPI:
             raise HTTPException(status_code=404, detail="video not found")
         data = post_video_bytes(media, post.caption, deps.upload_dir, deps.font_path,
                                 prerendered=bool((post.source_refs or {}).get("reel_from_photo")))
+        voiceover = (post.source_refs or {}).get("voiceover")
         track_url = (post.source_refs or {}).get("audio_preview_url")
         if track_url:
             # Review only: the track is mixed into the picture so they play together. Publishing uses Instagram's copy.
@@ -482,6 +486,12 @@ def create_app(deps: AppDeps) -> FastAPI:
                 data = mix_track(data, fetch_track(track_url))
             except UploadError as exc:
                 raise HTTPException(status_code=502, detail=str(exc))
+        if voiceover:
+            # Added after the music, so the track plays quietly under the voice.
+            from .media_store import add_voiceover, voiceover_path
+
+            data = add_voiceover(data, voiceover_path(deps.upload_dir, voiceover),
+                                 loop_video=bool(post.source_refs.get("reel_from_photo")))
         return Response(content=data, media_type="video/mp4", headers={"Cache-Control": "private, max-age=300"})
 
     @app.get("/api/media/{media_id}/file")
@@ -582,6 +592,73 @@ def create_app(deps: AppDeps) -> FastAPI:
         post.source_refs = {**(post.source_refs or {}), "reel_from_photo": True}
         session.add(AuditEntry(actor=actor, action="make_reel", target=f"post:{post.id}"))
         session.commit()
+
+    def _editable_post(session: Session, post_id: int) -> Post:
+        post = post_or_404(session, post_id)
+        if post.status not in ("draft", "approved", "needs_human"):
+            raise HTTPException(status_code=409, detail=f"a {post.status} post's voice-over cannot be changed")
+        return post
+
+    def _set_voiceover(session: Session, post: Post, name: str | None, actor: str) -> None:
+        """Record or clear the post's voice-over. What will be published changes, so approval is withdrawn."""
+        refs = dict(post.source_refs or {})
+        old = refs.pop("voiceover", None)
+        if name:
+            refs["voiceover"] = name
+        post.source_refs = refs
+        if post.status == "approved":
+            post.status = "draft"
+        session.add(AuditEntry(actor=actor, action="set_voiceover" if name else "delete_voiceover",
+                               target=f"post:{post.id}"))
+        session.commit()
+        if old and old != name:
+            _delete_voiceover_file(old)
+
+    def _delete_voiceover_file(name: str) -> None:
+        from .media_store import voiceover_path
+
+        if deps.upload_dir:
+            voiceover_path(deps.upload_dir, name).unlink(missing_ok=True)
+
+    @app.put("/api/posts/{post_id}/voiceover")
+    def set_voiceover(post_id: int, file: UploadFile = File(...), user: auth.User = Depends(get_user),
+                      session: Session = Depends(session_scope)):
+        """Save a recording as this post's voice-over, replacing any earlier one. A photo becomes a Reel."""
+        from .media_store import (MAX_VIDEO_SECONDS, MAX_VOICEOVER_BYTES, UPLOAD_PREFIX, UploadError,
+                                  save_voiceover, video_size)
+
+        post = _editable_post(session, post_id)
+        media = session.get(Media, post.media_ids[0]) if post.media_ids else None
+        if media is None or media.kind not in ("photo", "video"):
+            raise HTTPException(status_code=409, detail="a voice-over needs a photo or video post")
+        if not deps.upload_dir:
+            raise HTTPException(status_code=503, detail="uploads are not configured")
+        data = file.file.read(MAX_VOICEOVER_BYTES + 1)
+        try:
+            limit = MAX_VIDEO_SECONDS
+            if media.kind == "video" and not (post.source_refs or {}).get("reel_from_photo"):
+                duration, _, _ = video_size(Path(deps.upload_dir) / media.drive_file_id[len(UPLOAD_PREFIX):])
+                limit = min(limit, duration)
+            name, seconds = save_voiceover(deps.upload_dir, post.id, data, limit)
+        except UploadError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        if media.kind == "photo":
+            try:
+                _make_reel(session, post, reel_seconds(math.ceil(seconds)), user.role)
+            except Exception:
+                _delete_voiceover_file(name)
+                raise
+        _set_voiceover(session, post, name, user.role)
+        return _post_view(post)
+
+    @app.delete("/api/posts/{post_id}/voiceover")
+    def delete_voiceover(post_id: int, user: auth.User = Depends(get_user),
+                         session: Session = Depends(session_scope)):
+        post = _editable_post(session, post_id)
+        if not (post.source_refs or {}).get("voiceover"):
+            raise HTTPException(status_code=404, detail="this post has no voice-over")
+        _set_voiceover(session, post, None, user.role)
+        return _post_view(post)
 
     class AudioBody(BaseModel):
         audio_id: str | None = Field(default=None, max_length=64)

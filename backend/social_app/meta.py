@@ -44,13 +44,16 @@ class MetaClient:
         self._clock = clock
 
     def publish(self, platform: str, caption: str, image_url: str, media_type: str | None = None,
-                audio_id: str | None = None) -> str:
+                audio_id: str | None = None, keep_video_sound: bool = False) -> str:
         self._require_instagram(platform)
         if media_type in ("VIDEO", "REELS"):
             # Videos publish as Reels, the only media type the Audio API attaches music to.
             body: dict[str, Any] = {"media_type": "REELS", "video_url": image_url, "caption": caption}
             if audio_id:
-                body["audio_configuration"] = json.dumps({"audio_id": audio_id})
+                audio: dict[str, Any] = {"audio_id": audio_id}
+                if keep_video_sound:
+                    audio.update(video_volume=100, audio_volume=20)
+                body["audio_configuration"] = json.dumps(audio)
         else:
             body = {"image_url": image_url, "caption": caption}
         container = self._request("POST", f"/{self._ig}/media", body)["id"]

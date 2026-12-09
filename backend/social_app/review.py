@@ -116,6 +116,9 @@ def swap_media(session: Session, post: Post, media_ids: list[int], actor: str) -
     # A post that was a reel made from a photo is no longer that once its picture is changed.
     if post.source_refs and "reel_from_photo" in post.source_refs:
         post.source_refs = {k: v for k, v in post.source_refs.items() if k != "reel_from_photo"}
+    # A voice-over is timed to its picture, so a different one drops it.
+    if list(media_ids) != list(post.media_ids or []) and (post.source_refs or {}).get("voiceover"):
+        post.source_refs = {k: v for k, v in post.source_refs.items() if k != "voiceover"}
     if not media_ids:
         raise ReviewError("a post needs at least one photo")
     for media_id in media_ids:

@@ -175,11 +175,76 @@ def render_post_video(source: Path, caption: str, font_path: str, out: Path) -> 
                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", str(out)])
 
 
-def post_video_bytes(media: Media, caption: str, upload_dir: str, font_path: str, prerendered: bool = False) -> bytes:
+VOICEOVER_FOLDER = "voiceovers"
+MAX_VOICEOVER_BYTES = 10 * 1024 * 1024
+# How loud the video's own sound (or the music) stays under the voice.
+BACKGROUND_VOLUME = 0.2
+
+
+def voiceover_path(upload_dir: str, name: str) -> Path:
+    return Path(upload_dir) / VOICEOVER_FOLDER / name
+
+
+def save_voiceover(upload_dir: str, post_id: int, data: bytes, max_seconds: float) -> tuple[str, float]:
+    """Store a browser recording (WebM or MP4) as AAC, cut to max_seconds. Returns the file name and length."""
+    if not data:
+        raise UploadError("the recording is empty")
+    if len(data) > MAX_VOICEOVER_BYTES:
+        raise UploadError("the recording is larger than 10 MB")
+    folder = Path(upload_dir) / VOICEOVER_FOLDER
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"post-{post_id}-{hashlib.sha256(data).hexdigest()[:16]}.m4a"
+    out = folder / name
+    with tempfile.TemporaryDirectory(dir=folder) as work:
+        source, converted = Path(work) / "recording", Path(work) / "voice.m4a"
+        source.write_bytes(data)
+        _run_ffmpeg(["-i", str(source), "-vn", "-t", f"{max_seconds:.3f}", "-c:a", "aac", "-b:a", "128k",
+                     str(converted)])
+        seconds = float((_probe(converted).get("format") or {}).get("duration") or 0)
+        if seconds <= 0:
+            raise UploadError("the recording has no sound in it; try recording again")
+        converted.replace(out)
+    return name, seconds
+
+
+def add_voiceover(video: bytes, voice: Path, loop_video: bool = False) -> bytes:
+    """The video with the voice over its own sound, which is turned down. The picture is not re-encoded.
+    loop_video repeats a still-photo reel that is shorter than the voice; other videos keep their length."""
+    with tempfile.TemporaryDirectory() as folder:
+        source, out = Path(folder) / "video.mp4", Path(folder) / "voiced.mp4"
+        source.write_bytes(video)
+        data = _probe(source)
+        seconds = float((data.get("format") or {}).get("duration") or 0)
+        loop: list[str] = []
+        if loop_video:
+            voice_seconds = float((_probe(voice).get("format") or {}).get("duration") or 0)
+            seconds = min(MAX_VIDEO_SECONDS, max(seconds, voice_seconds))
+            loop = ["-stream_loop", "-1"]
+        if any(s.get("codec_type") == "audio" for s in data.get("streams", [])):
+            filters = (f"[0:a]volume={BACKGROUND_VOLUME},apad[bg];[1:a]apad[vo];"
+                       "[bg][vo]amix=inputs=2:normalize=0[a]")
+        else:
+            filters = "[1:a]apad[a]"
+        _run_ffmpeg([*loop, "-i", str(source), "-i", str(voice), "-filter_complex", filters, "-map", "0:v",
+                     "-map", "[a]", "-t", f"{seconds:.3f}", "-c:v", "copy", "-c:a", "aac",
+                     "-movflags", "+faststart", str(out)])
+        return out.read_bytes()
+
+
+def post_video_bytes(media: Media, caption: str, upload_dir: str, font_path: str, prerendered: bool = False,
+                     voiceover: str | None = None) -> bytes:
     """The video as this post will publish it. Rendered once per caption and cached on the server. A reel made from a
     photo already has its headline and length, so it is served as it is."""
     if prerendered:
-        return (Path(upload_dir) / media.drive_file_id[len(UPLOAD_PREFIX):]).read_bytes()
+        data = (Path(upload_dir) / media.drive_file_id[len(UPLOAD_PREFIX):]).read_bytes()
+    else:
+        data = _captioned_video(media, caption, upload_dir, font_path)
+    if voiceover:
+        data = add_voiceover(data, voiceover_path(upload_dir, voiceover), loop_video=prerendered)
+    return data
+
+
+def _captioned_video(media: Media, caption: str, upload_dir: str, font_path: str) -> bytes:
     import hashlib as _hashlib
 
     source = Path(upload_dir) / media.drive_file_id[len(UPLOAD_PREFIX):]

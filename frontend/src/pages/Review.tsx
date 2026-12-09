@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, uploadMedia, type AudioTrack, type MediaItem, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
+import { VoiceOver } from "../VoiceOver";
 import { Film, Pencil, Upload } from "lucide-react";
 import {
   canApprove,
@@ -311,6 +312,7 @@ export function PostCard({ post, media, onAction }: CardProps) {
   const [tags, setTags] = useState(formatHashtags(post.hashtags));
   const [swapping, setSwapping] = useState(false);
   const [photo, setPhoto] = useState<number | null>(null);
+  const video = useRef<HTMLVideoElement>(null);
 
   const scored = media.filter((m) => m.score !== null || m.kind === "video");
   const photos = post.media_ids
@@ -330,7 +332,8 @@ export function PostCard({ post, media, onAction }: CardProps) {
 
       <div className="ig-preview">
         {first?.kind === "video" && (
-          <video className="thumb" controls preload="metadata" src={`/api/posts/${post.id}/video?m=${first.id}`} />
+          <video ref={video} className="thumb" controls preload="metadata"
+            src={`/api/posts/${post.id}/video?m=${first.id}&v=${post.voiceover ?? ""}`} />
         )}
         {first && first.kind !== "video" && (
           <img
@@ -414,6 +417,10 @@ export function PostCard({ post, media, onAction }: CardProps) {
       {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
       {canEdit(post.status) && (first?.kind === "video" || first?.kind === "photo") && (
         <AudioPicker post={post} isPhoto={first?.kind === "photo"} onAction={onAction} />
+      )}
+      {canEdit(post.status) && (first?.kind === "video" || first?.kind === "photo") && (
+        <VoiceOver post={post} isPhoto={first.kind === "photo"} video={video}
+          onChanged={(done) => onAction(async () => {}, done)} />
       )}
       <footer className="actions">
         {canEdit(post.status) && !editing && (

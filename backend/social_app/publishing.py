@@ -19,7 +19,7 @@ PER_PLATFORM_HOURLY_LIMIT = 1
 
 class PublishClient(Protocol):
     def publish(self, platform: str, caption: str, image_url: str, media_type: str | None = None,
-                audio_id: str | None = None) -> str: ...
+                audio_id: str | None = None, keep_video_sound: bool = False) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -112,8 +112,10 @@ def run_publishing(
             for platform in post.platforms:
                 try:
                     if is_video and video_url_for:
+                        # With a voice-over, any music has to play quietly under the video's own sound.
+                        extra = {"keep_video_sound": True} if post.source_refs.get("voiceover") else {}
                         ids[platform] = client.publish(platform, post.caption, image_url, media_type="REELS",
-                                                       audio_id=post.source_refs.get("audio_id"))
+                                                       audio_id=post.source_refs.get("audio_id"), **extra)
                     else:
                         ids[platform] = client.publish(platform, post.caption, image_url)
                 except MetaError as exc:

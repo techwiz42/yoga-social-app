@@ -17,6 +17,8 @@ export interface AudioTrack {
 export interface Post {
   id: number;
   audio_title?: string | null;
+  voiceover?: string | null;
+  reel_from_photo?: boolean;
   audio_preview_url?: string | null;
   status: PostStatus;
   platforms: string[];
@@ -102,6 +104,27 @@ export async function uploadMedia(file: File): Promise<{ id: number; kind: strin
   return (await response.json()) as { id: number; kind: string };
 }
 
+export async function uploadVoiceover(postId: number, recording: Blob): Promise<void> {
+  const form = new FormData();
+  form.append("file", recording, "voiceover");
+  const response = await fetch(`/api/posts/${postId}/voiceover`, {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { "X-Studio-Client": "1" },
+    body: form,
+  });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      const data = await response.json();
+      detail = typeof data.detail === "string" ? data.detail : detail;
+    } catch {
+      // keep the status text
+    }
+    throw new ApiError(response.status, detail);
+  }
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
@@ -151,6 +174,7 @@ export const api = {
   setAudio: (id: number, audio_id: string | null, title: string | null, preview_url: string | null = null,
     duration_seconds: number | null = null) =>
     request<Post>("PUT", `/api/posts/${id}/audio`, { audio_id, title, preview_url, duration_seconds }),
+  deleteVoiceover: (id: number) => request<Post>("DELETE", `/api/posts/${id}/voiceover`),
   setPublishDate: (id: number, date: string, time: string) =>
     request<Post>("PUT", `/api/posts/${id}/publish-date`, { date, time }),
   deletePost: (id: number) => request<{ id: number; deleted: boolean }>("DELETE", `/api/posts/${id}`),
