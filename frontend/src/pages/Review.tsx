@@ -224,6 +224,9 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
           </button>
         )}
       </p>
+      {post.audio_title && !post.audio_preview_url && (
+        <p className="muted small">Instagram offers no preview of this track, so you will not hear it here. It is added when the post is published.</p>
+      )}
       {isPhoto && <p className="muted small">A picture with music is published as a Reel of up to 60 seconds.</p>}
       <div className="toolbar">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search Instagram music"
@@ -333,7 +336,7 @@ export function PostCard({ post, media, onAction }: CardProps) {
       <div className="ig-preview">
         {first?.kind === "video" && (
           <video ref={video} className="thumb" controls preload="metadata"
-            src={`/api/posts/${post.id}/video?m=${first.id}&v=${post.voiceover ?? ""}`} />
+            src={`/api/posts/${post.id}/video?m=${first.id}&v=${post.voiceover ?? ""}&a=${encodeURIComponent(post.audio_title ?? "")}`} />
         )}
         {first && first.kind !== "video" && (
           <img
