@@ -406,6 +406,45 @@ def test_the_built_frontend_is_served_and_the_api_is_not_shadowed(session_factor
     assert media.status_code != 200 and "<title>app</title>" not in media.text
 
 
+def test_the_install_files_are_served_as_files_and_nothing_else_leaks(session_factory, tmp_path):
+    from social_app.api import create_app
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "icons").mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>app</title>")
+    (dist / "manifest.webmanifest").write_text('{"name": "Studio posts"}')
+    (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")
+    (dist / "icons" / "icon-192.png").write_bytes(b"\x89PNG-test")
+    (dist / "secret.txt").write_text("not for the public")
+    deps = AppDeps(session_factory=session_factory,
+                   accounts=auth.Accounts(OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR,
+                                          auth.hash_password(INSTRUCTOR_PASSWORD)),
+                   codec=auth.SessionCodec(SESSION_SECRET),
+                   drive=DriveStub(),
+                   image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
+                   clock=lambda: NOW, frontend_dir=dist)
+    client = TestClient(create_app(deps), base_url="https://testserver")
+
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    assert manifest.json()["name"] == "Studio posts"
+
+    worker = client.get("/sw.js")
+    assert worker.status_code == 200
+    assert worker.headers["cache-control"] == "no-cache"
+    assert "fetch" in worker.text
+
+    icon = client.get("/icons/icon-192.png")
+    assert icon.status_code == 200 and icon.content == b"\x89PNG-test"
+
+    # Anything else, including a traversal attempt, still gets the app shell, never the file.
+    assert "not for the public" not in client.get("/secret.txt").text
+    assert "<title>app</title>" in client.get("/secret.txt").text
+    assert "not for the public" not in client.get("/icons/../secret.txt").text
+
+
 def test_the_class_set_search_returns_ranked_sets_with_reasons_to_both_roles(session_factory):
     from social_app.class_sets import SearchHit
 
