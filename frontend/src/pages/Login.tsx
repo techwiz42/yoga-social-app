@@ -24,7 +24,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
 
   return (
     <main className="shell login">
-      <h1>Studio posts</h1>
+      <h1>Post Studio</h1>
       <form onSubmit={submit} className="login-form">
         <label className="field">Email
           <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />

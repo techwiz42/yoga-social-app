@@ -1,6 +1,6 @@
 {
-  "name": "Studio posts",
-  "short_name": "Studio posts",
+  "name": "Post Studio",
+  "short_name": "Post Studio",
   "description": "Draft, schedule and publish social media posts for the studio.",
   "start_url": "/",
   "scope": "/",

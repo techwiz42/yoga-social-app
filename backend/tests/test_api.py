@@ -413,7 +413,7 @@ def test_the_install_files_are_served_as_files_and_nothing_else_leaks(session_fa
     (dist / "assets").mkdir(parents=True)
     (dist / "icons").mkdir()
     (dist / "index.html").write_text("<!doctype html><title>app</title>")
-    (dist / "manifest.webmanifest").write_text('{"name": "Studio posts"}')
+    (dist / "manifest.webmanifest").write_text('{"name": "Post Studio"}')
     (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")
     (dist / "icons" / "icon-192.png").write_bytes(b"\x89PNG-test")
     (dist / "secret.txt").write_text("not for the public")
@@ -429,7 +429,7 @@ def test_the_install_files_are_served_as_files_and_nothing_else_leaks(session_fa
     manifest = client.get("/manifest.webmanifest")
     assert manifest.status_code == 200
     assert manifest.headers["content-type"].startswith("application/manifest+json")
-    assert manifest.json()["name"] == "Studio posts"
+    assert manifest.json()["name"] == "Post Studio"
 
     worker = client.get("/sw.js")
     assert worker.status_code == 200
