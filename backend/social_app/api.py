@@ -196,6 +196,10 @@ class _RenderedImages:
 _post_images = _RenderedImages()
 
 
+# Install files served from the site root (see frontend/public).
+PWA_ROOT_FILES = frozenset({"manifest.webmanifest", "sw.js"})
+
+
 def create_app(deps: AppDeps) -> FastAPI:
     app = FastAPI(title="social-app", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(build_router(deps.session_factory, deps.drive, deps.image_url_secret, deps.clock,
@@ -929,10 +933,25 @@ def create_app(deps: AppDeps) -> FastAPI:
         if assets.is_dir():
             app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
+        frontend_root = deps.frontend_dir.resolve()
+
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str):
             if path.startswith(("api/", "media/")):
                 raise HTTPException(status_code=404)
+            # The install files and icons live at the site root, so serve them directly.
+            # Only the named files and the icons folder are allowed; everything else is the app shell.
+            if path in PWA_ROOT_FILES or path.startswith("icons/"):
+                candidate = (frontend_root / path).resolve()
+                if candidate.is_file() and candidate.is_relative_to(frontend_root):
+                    if path == "manifest.webmanifest":
+                        return FileResponse(candidate, media_type="application/manifest+json",
+                                            headers={"Cache-Control": "no-cache"})
+                    if path == "sw.js":
+                        # Must revalidate, so a deployed service worker update is picked up.
+                        return FileResponse(candidate, media_type="text/javascript",
+                                            headers={"Cache-Control": "no-cache"})
+                    return FileResponse(candidate)
             return FileResponse(deps.frontend_dir / "index.html", headers={"Cache-Control": "no-store"})
 
     return app
