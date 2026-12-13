@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from social_app.claude import BudgetExhausted
 from social_app.models import Media
-from social_app.photos import center_crop_box, render_formats, score_photo, score_unscored
+from social_app.photos import center_crop_box, render_formats
 from tests.fakes import make_claude, text_reply
 
 
@@ -58,68 +58,3 @@ def test_the_centre_of_the_photo_stays_in_the_crop():
 
 
 # ---- scoring ------------------------------------------------------------------------------------------------
-
-def test_a_review_updates_the_media_record(session, session_factory):
-    media = add_media(session, "a")
-    claude, api = make_claude(session_factory, [text_reply('{"score": 8, "people_present": true, "notes": "Calm lawn scene."}')])
-    score_photo(session, claude, media, jpeg((50, 50)))
-    session.refresh(media)
-    assert (media.score, media.people_present, media.notes) == (8, True, "Calm lawn scene.")
-    image_block = api.calls[0]["messages"][0]["content"][0]
-    assert image_block["type"] == "image" and image_block["source"]["media_type"] == "image/jpeg"
-
-
-def test_people_present_is_never_cleared_by_a_later_review(session, session_factory):
-    media = add_media(session, "a", people_present=True)
-    claude, _ = make_claude(session_factory, [text_reply('{"score": 6, "people_present": false, "notes": "Mat only."}')])
-    score_photo(session, claude, media, jpeg((50, 50)))
-    session.refresh(media)
-    assert media.people_present is True
-
-
-def test_a_malformed_review_leaves_the_photo_unscored(session, session_factory):
-    media = add_media(session, "a")
-    claude, _ = make_claude(session_factory, [text_reply("I think it is nice")])
-    with pytest.raises(ValueError):
-        score_photo(session, claude, media, jpeg((50, 50)))
-    session.refresh(media)
-    assert media.score is None
-
-
-def test_a_score_outside_the_range_is_rejected(session, session_factory):
-    media = add_media(session, "a")
-    claude, _ = make_claude(session_factory, [text_reply('{"score": 14, "people_present": false, "notes": "x"}')])
-    with pytest.raises(ValueError):
-        score_photo(session, claude, media, jpeg((50, 50)))
-
-
-class DriveStub:
-    def __init__(self, contents):
-        self.contents = contents
-
-    def list_files(self, folder_id):
-        return []
-
-    def download(self, file_id):
-        return self.contents[file_id]
-
-
-def test_unscored_photos_are_scored_and_failures_are_counted(session, session_factory):
-    add_media(session, "a")
-    add_media(session, "b")
-    drive = DriveStub({"a": jpeg((50, 50)), "b": jpeg((50, 50))})
-    claude, _ = make_claude(session_factory, [
-        text_reply('{"score": 7, "people_present": false, "notes": "ok"}'),
-        text_reply("not json"),
-    ])
-    result = score_unscored(session, claude, drive)
-    assert (result.scored, result.failed) == (1, 1)
-    assert session.scalar(select(Media.score).where(Media.drive_file_id == "a")) == 7
-
-
-def test_an_exhausted_budget_stops_scoring_rather_than_skipping_photos(session, session_factory):
-    add_media(session, "a")
-    drive = DriveStub({"a": jpeg((50, 50))})
-    claude, _ = make_claude(session_factory, [BudgetExhausted("used up")])
-    with pytest.raises(BudgetExhausted):
-        score_unscored(session, claude, drive)

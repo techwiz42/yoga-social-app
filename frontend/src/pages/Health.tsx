@@ -46,7 +46,6 @@ export function Health({ paused }: { paused: boolean }) {
       </dl>
       <h2>Run now</h2>
       <div className="actions">
-        <button onClick={() => run("Drafting", api.runDraft)}>Draft next month</button>
         <button onClick={() => run("Publishing", api.runPublish)} disabled={paused}>
           Publish due posts
         </button>

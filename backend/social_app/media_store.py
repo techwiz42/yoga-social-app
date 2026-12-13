@@ -91,7 +91,6 @@ def save_upload(session: Session, upload_dir: str, filename: str, data: bytes, n
     existing = session.scalar(select(Media).where(
         (Media.sha256 == digest) | (Media.drive_file_id == f"{UPLOAD_PREFIX}{stored_name}")))
     if existing is not None:
-        # The same file uploaded again brings it back into the library if it was removed earlier.
         if existing.hidden:
             existing.hidden = False
             session.commit()

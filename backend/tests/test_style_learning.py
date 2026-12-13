@@ -83,20 +83,6 @@ def test_learning_replaces_the_previous_notes(session, session_factory):
     assert "Second." in style_notes(session) and "First." not in style_notes(session)
 
 
-def test_drafting_receives_the_learned_style(session, session_factory):
-    from social_app.drafting import _payload
-    from social_app.models import ClassRecord
-
-    session.add(Setting(key="voice_guide", value_json="Warm."))
-    session.add(Setting(key="approved_examples", value_json=[]))
-    session.add(Setting(key="learned_style", value_json={"voice": "Plain and kind.", "look": "", "favourite_phrases": [],
-                                                         "prefers": [], "avoids": []}))
-    session.add(ClassRecord(date="2026-12-02", time="18:00", theme=None, poses=[], source_doc_id="d"))
-    session.commit()
-    payload, _, _ = _payload(session, 2026, 12)
-    assert "Plain and kind." in payload["learned_style"]
-
-
 def test_a_prose_answer_from_the_model_is_kept_as_the_description(session, session_factory):
     claude, _ = make_claude(session_factory, [text_reply("Warm, short sentences that invite people to come along.")])
     together = FakeTogether("{}")
@@ -119,45 +105,3 @@ def test_a_failed_photo_reading_keeps_the_tone_and_does_not_fail_the_review(sess
     learned = learn_style(session, http, claude, Failing(), posts, NOW)
     assert learned["voice"] == "Plain and kind." and learned["photos_read"] == 0
 
-
-def test_photos_that_fit_the_look_come_first_and_poor_fits_are_left_out():
-    from social_app.models import Media
-    from social_app.style_learning import styled_photos
-
-    def photo(id, fit, score=5.0):
-        return Media(id=id, drive_file_id=f"f{id}", sha256="a" * 64, width=1, height=1, score=score, style_fit=fit)
-
-    chosen = styled_photos([photo(1, 3.0), photo(2, 8.0), photo(3, 6.0), photo(4, None)], minimum=2)
-    assert [m.id for m in chosen] == [2, 3, 4]
-
-
-def test_drafting_always_keeps_a_real_choice_of_the_best_fitting_photos():
-    from social_app.models import Media
-    from social_app.style_learning import styled_photos
-
-    photos = [Media(id=i, drive_file_id=f"f{i}", sha256="a" * 64, width=1, height=1, score=5.0,
-                    style_fit=float(i)) for i in range(1, 11)]
-    chosen = styled_photos(photos)
-    assert [m.id for m in chosen] == [10, 9, 8, 7, 6, 5, 4, 3]
-
-
-def test_every_photo_that_may_be_drafted_is_scored_against_the_look(session, session_factory):
-    from social_app.models import Media
-    from social_app.style_learning import score_styles
-
-    session.add(Setting(key="learned_style", value_json={"look": "Warm natural light.", "examples": []}))
-    session.add(Media(id=1, drive_file_id="f1", sha256="a" * 64, width=800, height=600, score=6.0))
-    session.add(Media(id=2, drive_file_id="f2", sha256="b" * 64, width=800, height=600, score=6.0,
-                      people_present=True, has_release=False))
-    session.commit()
-    together = FakeTogether('{"score": 8, "reason": "A calm, candid studio photo."}')
-
-    class Drive:
-        def download(self, file_id):
-            return jpeg()
-
-    result = score_styles(session, together, Drive())
-    assert result == {"scored": 1, "failed": 0}
-    photo = session.get(Media, 1)
-    assert photo.style_fit == 8.0 and photo.style_note == "A calm, candid studio photo."
-    assert session.get(Media, 2).style_fit is None

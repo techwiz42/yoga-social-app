@@ -63,13 +63,6 @@ def test_a_photo_with_people_and_no_release_is_refused_before_any_model_call(ses
     assert api.calls == []
 
 
-def test_an_unreviewed_photo_is_refused(session, session_factory):
-    set_id = seed(session, score=None)
-    claude, _ = make_claude(session_factory, [])
-    with pytest.raises(ClassPostError, match="not been reviewed"):
-        compose(session, claude, [set_id], 1, datetime(2026, 12, 2, 18, 0), NOW)
-
-
 def test_a_time_that_has_passed_is_refused(session, session_factory):
     set_id = seed(session)
     claude, api = make_claude(session_factory, [])

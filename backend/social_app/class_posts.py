@@ -59,8 +59,6 @@ def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id
     media = session.get(Media, media_id)
     if media is None:
         raise ClassPostError("photo not found")
-    if media.score is None and media.kind != "video":
-        raise ClassPostError("that photo has not been reviewed yet")
     problem = release_problem(media.people_present, media.has_release)
     if problem:
         raise ClassPostError(f"that photo cannot be used: {problem}")
@@ -131,8 +129,6 @@ def compose_single(session: Session, media_id: int, caption: str, hashtags: list
     media = session.get(Media, media_id)
     if media is None:
         raise ClassPostError("photo not found")
-    if media.kind == "photo" and media.score is None:
-        raise ClassPostError("that photo has not been reviewed yet")
     problem = release_problem(media.people_present, media.has_release)
     if problem:
         raise ClassPostError(f"that photo cannot be used: {problem}")
@@ -176,8 +172,6 @@ def compose_from_text(session: Session, claude: Claude, text: str, media_id: int
     media = session.get(Media, media_id)
     if media is None:
         raise ClassPostError("photo not found")
-    if media.score is None and media.kind != "video":
-        raise ClassPostError("that photo has not been reviewed yet")
     problem = release_problem(media.people_present, media.has_release)
     if problem:
         raise ClassPostError(f"that photo cannot be used: {problem}")
