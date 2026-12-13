@@ -68,7 +68,7 @@ def test_a_scanned_pdf_is_rendered_and_read_through_togetherai(session, session_
 
     drive = FakeDrive([DriveFile("s1", "December flow.pdf", "application/pdf")], {"s1": scanned_pdf(pages=2)})
     together = together_for(session_factory, handler)
-    report = sync(session, drive, make_claude(session_factory, [])[0], PHOTOS, CLASSES, together=together)
+    report = sync(session, drive, make_claude(session_factory, [])[0], CLASSES, together=together)
     assert report.class_sets_summarized == 1
     assert session.scalars(select(ClassSet)).one().title == "Scanned flow"
     parts = seen["body"]["messages"][1]["content"]
@@ -98,7 +98,7 @@ def test_when_the_default_model_fails_the_fallback_is_used(session_factory):
 def test_when_every_model_fails_the_set_waits_for_the_next_pass(session, session_factory):
     drive = FakeDrive([DriveFile("s1", "flow.pdf", "application/pdf")], {"s1": scanned_pdf()})
     together = together_for(session_factory, lambda request: httpx.Response(500, json={}))
-    report = sync(session, drive, make_claude(session_factory, [])[0], PHOTOS, CLASSES, together=together)
+    report = sync(session, drive, make_claude(session_factory, [])[0], CLASSES, together=together)
     assert (report.class_sets_summarized, report.class_sets_pending) == (0, 1)
     assert session.query(ClassSet).count() == 0
     assert session.query(InboxItem).count() == 0
@@ -106,7 +106,7 @@ def test_when_every_model_fails_the_set_waits_for_the_next_pass(session, session
 
 def test_a_scan_without_togetherai_configured_goes_to_the_inbox(session, session_factory):
     drive = FakeDrive([DriveFile("s1", "flow.pdf", "application/pdf")], {"s1": scanned_pdf()})
-    sync(session, drive, make_claude(session_factory, [])[0], PHOTOS, CLASSES, together=None)
+    sync(session, drive, make_claude(session_factory, [])[0], CLASSES, together=None)
     item = session.scalars(select(InboxItem)).one()
     assert item.kind == "unreadable_class_set"
 
@@ -114,7 +114,7 @@ def test_a_scan_without_togetherai_configured_goes_to_the_inbox(session, session
 def test_a_pdf_with_too_many_pages_is_flagged_with_the_reason(session, session_factory):
     drive = FakeDrive([DriveFile("s1", "long.pdf", "application/pdf")], {"s1": scanned_pdf(pages=31)})
     together = together_for(session_factory, lambda request: httpx.Response(200, json=reply_body(REPLY, "x")))
-    sync(session, drive, make_claude(session_factory, [])[0], PHOTOS, CLASSES, together=together)
+    sync(session, drive, make_claude(session_factory, [])[0], CLASSES, together=together)
     assert "limit is 30" in session.scalars(select(InboxItem.detail)).one()
 
 
@@ -146,7 +146,7 @@ def test_an_unreadable_summary_is_flagged_and_the_pass_continues(session, sessio
     drive = FakeDrive([DriveFile("s1", "one.pdf", "application/pdf"), DriveFile("s2", "two.pdf", "application/pdf")],
                       {"s1": scanned_pdf(), "s2": scanned_pdf()})
     together = together_for(session_factory, handler)
-    report = sync(session, drive, make_claude(session_factory, [])[0], PHOTOS, CLASSES, together=together)
+    report = sync(session, drive, make_claude(session_factory, [])[0], CLASSES, together=together)
     assert report.class_sets_summarized == 0
     assert session.query(InboxItem).filter(InboxItem.kind == "unreadable_class_set").count() == 2
 

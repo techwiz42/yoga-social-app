@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from social_app import server
-from social_app.scheduling import (AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID, COMMENTS_JOB_ID, DRAFTING_JOB_ID,
+from social_app.scheduling import (AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID, COMMENTS_JOB_ID,
                                    DRIVE_SYNC_JOB_ID, INSTAGRAM_REFRESH_JOB_ID, PUBLISHING_JOB_ID)
 from social_app.server import build_app
 
@@ -69,7 +69,6 @@ def test_the_scheduled_jobs_are_registered_when_the_app_starts(tmp_path, monkeyp
         # No scheduled drafting: posts are drafted only when someone asks for them.
         assert ids == {PUBLISHING_JOB_ID, COMMENTS_JOB_ID, AUTO_APPROVE_JOB_ID, BACKUP_JOB_ID,
                        DRIVE_SYNC_JOB_ID, INSTAGRAM_REFRESH_JOB_ID}
-        assert DRAFTING_JOB_ID not in ids
     finally:
         app.state.scheduler.shutdown(wait=False)
 

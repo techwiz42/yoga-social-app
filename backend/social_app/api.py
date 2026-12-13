@@ -25,7 +25,6 @@ from . import auth, review
 log = logging.getLogger(__name__)
 from .claude import tokens_used_since
 from .class_sets import SearchError
-from .drafting import DraftRejected, MissingSetting, next_month
 from .media_server import build_router
 from .db import utcnow
 from .drive import GOOGLE_DOC_MIME
@@ -35,7 +34,6 @@ from .posts import IllegalTransition
 
 @dataclass
 class Jobs:
-    draft: Callable[[int, int], Any]
     publish: Callable[[], Any]
     comments: Callable[[], Any]
     sync: Callable[[], Any] | None = None
@@ -115,11 +113,6 @@ class TextPostBody(BaseModel):
     time: str = Field(default="", pattern=r"^(\d{2}:\d{2})?$")
 
 
-class DraftBody(BaseModel):
-    year: int | None = None
-    month: int | None = Field(default=None, ge=1, le=12)
-
-
 MAX_REEL_SECONDS = 60
 
 
@@ -143,8 +136,7 @@ def _event_time(date_text: str, time_text: str):
 
 
 def _post_view(post: Post) -> dict[str, Any]:
-    # The kind of each attached media item, hidden ones included: a reel is hidden from the library
-    # but still belongs to its post, and the review card needs to know what to show.
+    # The kind of each attached media item, so the review card knows what to show.
     session = object_session(post)
     media_kinds: dict[str, str] = {}
     if session is not None and post.media_ids:
@@ -349,14 +341,6 @@ def create_app(deps: AppDeps) -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc))
         return _post_view(post)
 
-    @app.get("/api/media")
-    def list_media(user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
-        rows = session.scalars(select(Media).where(Media.hidden.is_(False)).order_by(Media.id)).all()
-        return [{"id": m.id, "score": m.score, "people_present": m.people_present,
-                 "has_release": m.has_release, "style_fit": m.style_fit, "notes": m.notes, "width": m.width, "height": m.height,
-                 "kind": m.kind}
-                for m in rows]
-
     @app.post("/api/media/{media_id}/release")
     def release_media(media_id: int, body: ReleaseBody, user: auth.User = Depends(get_user),
                       session: Session = Depends(session_scope)):
@@ -403,22 +387,6 @@ def create_app(deps: AppDeps) -> FastAPI:
                         headers={"Content-Disposition": f'inline; filename="{filename}"',
                                  "Cache-Control": "private, no-store"})
 
-    @app.post("/api/photos/search")
-    def search_photos_route(body: SearchBody, user: auth.User = Depends(get_user),
-                            session: Session = Depends(session_scope)):
-        from .photo_search import search_photos
-
-        if deps.claude is None:
-            raise HTTPException(status_code=503, detail="photo search is not configured")
-        try:
-            hits = search_photos(session, deps.claude, body.intention, body.n)
-        except SearchError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
-        session.add(AuditEntry(actor=user.role, action="search_photos", target="media", detail_json={"n": body.n}))
-        session.commit()
-        return [{"id": h.media_id, "notes": h.notes, "reason": h.reason} for h in hits]
-
-
     @app.get("/api/posts/{post_id}/image")
     def post_preview(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         """The post as it will be published: the rendered image, for the review screens."""
@@ -458,16 +426,7 @@ def create_app(deps: AppDeps) -> FastAPI:
             media = save_upload(session, deps.upload_dir, file.filename or "", data, deps.clock())
         except UploadError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
-        if media.kind == "photo" and media.score is None and deps.claude is not None and deps.drive is not None:
-            # Review the photo at once, so it can be used without waiting for the background review.
-            from .photos import score_photo
-
-            try:
-                score_photo(session, deps.claude, media, deps.drive.download(media.drive_file_id))
-            except Exception as exc:  # the photo stays in the library, marked as not yet reviewed
-                log.warning("photo %s could not be reviewed on upload: %s", media.id, exc)
-        return {"id": media.id, "kind": media.kind, "width": media.width, "height": media.height,
-                "reviewed": media.score is not None}
+        return {"id": media.id, "kind": media.kind, "width": media.width, "height": media.height}
 
     @app.get("/api/posts/{post_id}/video")
     def post_video(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
@@ -588,7 +547,7 @@ def create_app(deps: AppDeps) -> FastAPI:
                          rendered - started, time.monotonic() - rendered)
             except UploadError as exc:
                 raise HTTPException(status_code=409, detail=str(exc))
-        # A reel belongs to its post: it is kept out of the photo library.
+        # A reel belongs to its post.
         reel.hidden = True
         reel.notes = "Reel from photo"
         session.commit()
@@ -736,23 +695,6 @@ def create_app(deps: AppDeps) -> FastAPI:
         session.commit()
         return _post_view(post)
 
-    @app.delete("/api/media/{media_id}")
-    def remove_media(media_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
-        """Take a photo or video out of the library. Posts already made with it keep their picture; uploaded files are
-        deleted from the server. Drive files are not touched: the photo simply stops being offered."""
-        media = session.get(Media, media_id)
-        if media is None:
-            raise HTTPException(status_code=404, detail="photo not found")
-        media.hidden = True
-        if media.drive_file_id.startswith("upload:") and deps.upload_dir:
-            from pathlib import Path
-
-            path = Path(deps.upload_dir) / media.drive_file_id[len("upload:"):]
-            path.unlink(missing_ok=True)
-        session.add(AuditEntry(actor=user.role, action="remove_media", target=f"media:{media_id}"))
-        session.commit()
-        return {"id": media.id, "removed": True}
-
     @app.post("/api/posts/{post_id}/post-it")
     def post_it(post_id: int, user: auth.User = Depends(get_user), session: Session = Depends(session_scope)):
         """Approve a draft and set it to go out at the next publishing run."""
@@ -881,16 +823,6 @@ def create_app(deps: AppDeps) -> FastAPI:
             "claude_tokens_today": tokens_used_since(session, start_of_day),
             "errors_last_24h": errors,
         }
-
-    @app.post("/api/jobs/draft")
-    def run_draft(body: DraftBody, user: auth.User = Depends(owner), session: Session = Depends(session_scope)):
-        year, month = (body.year, body.month) if body.year and body.month else next_month(deps.clock().date())
-        try:
-            outcome = deps.jobs.draft(year, month)
-        except (DraftRejected, MissingSetting, RuntimeError) as exc:
-            raise HTTPException(status_code=409, detail=str(exc))
-        return {"batch": outcome.batch, "created": outcome.created, "flagged": outcome.flagged,
-                "already_drafted": outcome.already_drafted}
 
     @app.post("/api/jobs/publish")
     def run_publish(user: auth.User = Depends(owner), session: Session = Depends(session_scope)):

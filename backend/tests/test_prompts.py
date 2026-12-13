@@ -7,6 +7,6 @@ def test_every_active_prompt_version_has_a_file():
 
 
 def test_load_returns_the_version_and_text():
-    version, text = prompts.load("draft_month")
+    version, text = prompts.load("compose_text_post")
     assert version == "v1"
-    assert "JSON only" in text
+    assert text.strip()

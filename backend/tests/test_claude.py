@@ -9,7 +9,7 @@ from tests.fakes import FakeMessages, make_claude, text_reply
 
 
 def call(claude, text="hello"):
-    return claude.complete(prompt="draft_month", prompt_version="v1", system="sys",
+    return claude.complete(prompt="compose_text_post", prompt_version="v1", system="sys",
                            content=[{"type": "text", "text": text}], max_tokens=100, refs={"x": 1})
 
 

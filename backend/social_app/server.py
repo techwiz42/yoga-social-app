@@ -14,7 +14,6 @@ from .config import Settings
 from .db import make_engine, make_session_factory, utcnow
 from .models import Setting
 from .init_db import assert_at_head
-from .drafting import draft_month, next_month
 from .drive import GoogleDriveClient
 from .instagram_connect import InstagramConnector
 from .meta import MetaClient
@@ -45,7 +44,7 @@ def build_app(env: Mapping[str, str] | None = None):
     for name in ("DATABASE_PATH", "OWNER_EMAIL", "INSTRUCTOR_EMAIL", "OWNER_PASSWORD_HASH",
                  "INSTRUCTOR_PASSWORD_HASH", "SESSION_SECRET", "PUBLIC_BASE_URL", "IMAGE_URL_SECRET",
                  "ANTHROPIC_API_KEY", "CLAUDE_MODEL", "DAILY_TOKEN_LIMIT", "FRONTEND_DIST", "BACKUP_DIR",
-                 "PHOTO_FOLDER_ID", "CLASS_SETS_FOLDER_ID", "POST_FONT_PATH", "TOGETHERAI_API_KEY", "TOGETHERAI_MODEL",
+                 "CLASS_SETS_FOLDER_ID", "POST_FONT_PATH", "TOGETHERAI_API_KEY", "TOGETHERAI_MODEL",
                  "TOGETHERAI_FALLBACK_MODEL"):
         _required(e, name)
     if settings.token_key is None:
@@ -79,10 +78,6 @@ def build_app(env: Mapping[str, str] | None = None):
         with factory() as session:
             return _instagram_client(session).search_audio(query)
 
-    def run_draft(year: int, month: int):
-        with factory() as session:
-            return draft_month(session, claude, year, month)
-
     def run_publish():
         with factory() as session:
             if settings.live_publishing:
@@ -104,7 +99,7 @@ def build_app(env: Mapping[str, str] | None = None):
         from .drive_sync import sync
 
         with factory() as session:
-            report = sync(session, drive, claude, e["PHOTO_FOLDER_ID"], e["CLASS_SETS_FOLDER_ID"], together=together)
+            report = sync(session, drive, claude, e["CLASS_SETS_FOLDER_ID"], together=together)
             return report.__dict__
 
     def run_learn():
@@ -114,11 +109,7 @@ def build_app(env: Mapping[str, str] | None = None):
             client = _instagram_client(session)
             posts = client.list_media(40)
             learned = learn_style(session, http, claude, together, posts, utcnow())
-            from .style_learning import score_styles
-
-            fit = score_styles(session, together, drive)
-            return {"posts_read": learned["posts_read"], "photos_read": learned["photos_read"],
-                    "photos_scored_for_style": fit["scored"], "style_failures": fit["failed"]}
+            return {"posts_read": learned["posts_read"], "photos_read": learned["photos_read"]}
 
     def run_comments():
         with factory() as session:
@@ -143,7 +134,7 @@ def build_app(env: Mapping[str, str] | None = None):
         drive=drive,
         upload_dir=upload_dir,
         image_url_secret=e["IMAGE_URL_SECRET"].encode(),
-        jobs=Jobs(draft=run_draft, publish=run_publish, comments=run_comments, sync=run_sync, learn=run_learn),
+        jobs=Jobs(publish=run_publish, comments=run_comments, sync=run_sync, learn=run_learn),
         search=run_search,
         instagram=instagram,
         claude=claude,
@@ -187,13 +178,6 @@ def make_app(env: Mapping[str, str] | None = None):
     add_backup_job(scheduler, lambda: _backup(app.state.database_path, app.state.backup_dir))
     scheduler.start()
     app.state.scheduler = scheduler
-    if deps.drive is not None:
-        import threading
-
-        from .photos import warm_thumbnails
-
-        threading.Thread(target=warm_thumbnails, args=(deps.session_factory, deps.drive),
-                         name="thumbnail-warmup", daemon=True).start()
     return app
 
 

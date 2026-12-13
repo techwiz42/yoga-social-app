@@ -12,17 +12,14 @@ from .scan_pages import ScanError, render_pdf_pages
 UNREADABLE_SETTING = "unreadable_class_sets"
 from .together import TogetherError
 from .documents import SUPPORTED_KINDS, extract_text, kind_for
-from .drive import GOOGLE_DOC_MIME, DriveClient, DriveError, discover_photos
+from .drive import GOOGLE_DOC_MIME, DriveClient, DriveError
 from .models import ClassSet, InboxItem, Setting
-from .photos import score_unscored
 
 MIN_READABLE_CHARS = 20
 
 
 @dataclass(frozen=True)
 class SyncReport:
-    photos_added: int
-    photos_scored: int
     class_sets_summarized: int
     class_sets_unchanged: int
     class_sets_pending: int
@@ -62,13 +59,10 @@ def _flag_unreadable(session: Session, drive_file_id: str, name: str, reason: st
         session.commit()
 
 
-def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str, class_sets_folder: str,
+def sync(session: Session, drive: DriveClient, claude: Claude, class_sets_folder: str,
          together=None) -> SyncReport:
-    """One pass over both Drive folders. Photos are discovered and scored. Each class set is summarized once, and again
-    only when its content changes. When the daily model budget runs out, the remaining sets wait for the next pass."""
-    photos = discover_photos(session, drive, photo_folder)
-    scored = score_unscored(session, claude, drive)
-
+    """One pass over the class sets folder. Each class set is summarized once, and again only when its content changes.
+    When the daily model budget runs out, the remaining sets wait for the next pass."""
     summarized = unchanged = pending = 0
     budget_spent = False
     for item in drive.list_files(class_sets_folder):
@@ -123,5 +117,4 @@ def sync(session: Session, drive: DriveClient, claude: Claude, photo_folder: str
         summarized += 1
 
     session.commit()
-    return SyncReport(photos_added=photos.added, photos_scored=scored.scored, class_sets_summarized=summarized,
-                      class_sets_unchanged=unchanged, class_sets_pending=pending)
+    return SyncReport(class_sets_summarized=summarized, class_sets_unchanged=unchanged, class_sets_pending=pending)

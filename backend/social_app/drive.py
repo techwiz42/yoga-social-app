@@ -105,36 +105,3 @@ class GoogleDriveClient:
                 last = exc
                 time.sleep(0.5 * (attempt + 1))
         raise DriveError(f"the file could not be downloaded from Drive: {last}") from last
-
-
-@dataclass(frozen=True)
-class DiscoveryResult:
-    added: int
-    duplicates: int
-    skipped_non_images: int
-
-
-def discover_photos(session: Session, client: DriveClient, folder_id: str) -> DiscoveryResult:
-    """Create a media record for each new image in the folder. An image whose bytes match an existing
-    record is not recorded twice, and files already known by Drive id are not downloaded again."""
-    known_ids = set(session.scalars(select(Media.drive_file_id)))
-    added = duplicates = skipped = 0
-    for drive_file in client.list_files(folder_id):
-        if not drive_file.mime_type.startswith(IMAGE_MIME_PREFIX):
-            skipped += 1
-            continue
-        if drive_file.file_id in known_ids:
-            continue
-        data = client.download(drive_file.file_id)
-        digest = hashlib.sha256(data).hexdigest()
-        if session.scalar(select(Media.id).where(Media.sha256 == digest)) is not None:
-            duplicates += 1
-            continue
-        with Image.open(io.BytesIO(data)) as image:
-            width, height = image.size
-        session.add(Media(drive_file_id=drive_file.file_id, sha256=digest, width=width, height=height))
-        session.flush()
-        known_ids.add(drive_file.file_id)
-        added += 1
-    session.commit()
-    return DiscoveryResult(added=added, duplicates=duplicates, skipped_non_images=skipped)

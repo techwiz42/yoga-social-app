@@ -45,7 +45,7 @@ def client(session_factory, tmp_path):
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=MediaFiles(Drive(), upload_dir), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None), upload_dir=upload_dir, clock=lambda: NOW)
+        jobs=Jobs(publish=None, comments=None), upload_dir=upload_dir, clock=lambda: NOW)
     test_client = TestClient(create_app(deps))
     test_client.headers.update(basic(INSTRUCTOR))
     return test_client
@@ -138,18 +138,6 @@ def test_an_uploaded_video_can_be_chosen_for_a_post_without_a_score(session):
     session.commit()
     swap_media(session, post, [80], "owner@example.com")
     assert post.media_ids == [80]
-
-
-def test_a_removed_photo_leaves_the_library_and_an_upload_file_is_deleted(client, session_factory, tmp_path):
-    response = client.post("/api/media/upload", files={"file": ("gone.jpg", photo_bytes(), "image/jpeg")})
-    media_id = response.json()["id"]
-    removed = client.delete(f"/api/media/{media_id}")
-    assert removed.status_code == 200
-    assert all(m["id"] != media_id for m in client.get("/api/media").json())
-    with session_factory() as session:
-        media = session.get(Media, media_id)
-        assert media.hidden is True
-    assert not any((tmp_path / "uploads").glob("*.jpg"))
 
 
 def test_a_draft_without_a_publish_date_cannot_be_approved(session):

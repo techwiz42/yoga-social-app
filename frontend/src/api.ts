@@ -157,7 +157,6 @@ export const api = {
     request<Post>("PATCH", `/api/posts/${id}`, { caption, hashtags }),
   approveMonth: (month: string) => request<{ approved: number }>("POST", "/api/posts/approve-month", { month }),
   swapMedia: (id: number, mediaIds: number[]) => request<Post>("PUT", `/api/posts/${id}/media`, { media_ids: mediaIds }),
-  media: () => request<MediaItem[]>("GET", "/api/media"),
   setRelease: (id: number, released: boolean) =>
     request<{ id: number; has_release: boolean }>("POST", `/api/media/${id}/release`, { released }),
   login: (email: string, password: string) => request<Me>("POST", "/api/login", { email, password }),
@@ -179,7 +178,6 @@ export const api = {
     request<Post>("PUT", `/api/posts/${id}/publish-date`, { date, time }),
   deletePost: (id: number) => request<{ id: number; deleted: boolean }>("DELETE", `/api/posts/${id}`),
   deleteWaiting: (month: string) => request<{ deleted: number }>("POST", "/api/posts/delete-waiting", { month }),
-  removeMedia: (id: number) => request<{ id: number; removed: boolean }>("DELETE", `/api/media/${id}`),
   createSinglePost: (body: { media_id: number; caption: string; hashtags: string[]; date: string; time: string }) =>
     request<Post>("POST", "/api/posts/single", body),
   searchClassSets: (intention: string, n: number) =>
@@ -189,7 +187,6 @@ export const api = {
   settings: () => request<Settings>("GET", "/api/settings"),
   saveSettings: (body: Partial<Settings>) => request<Settings>("PUT", "/api/settings", body),
   health: () => request<Health>("GET", "/api/health"),
-  runDraft: () => request<{ batch: string; created: number; flagged: number; already_drafted: boolean }>("POST", "/api/jobs/draft", {}),
   runPublish: () => request<unknown>("POST", "/api/jobs/publish"),
   runComments: () => request<unknown>("POST", "/api/jobs/comments"),
 };

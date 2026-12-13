@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api, ApiError, uploadMedia, type MediaItem, type Post, type Role } from "../api";
+import { useState } from "react";
+import { api, ApiError, uploadMedia, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
 import { PostCard, Thumbnail } from "./Review";
 
@@ -30,7 +30,6 @@ export function CreatePost({ role }: { role: Role }) {
   const [made, setMade] = useState<Post | null>(null);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [draftMessage, setDraftMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
-  const [media, setMedia] = useState<MediaItem[]>([]);
 
 
   /** Upload the file the user chose or recorded, and attach it to this post. */
@@ -41,7 +40,6 @@ export function CreatePost({ role }: { role: Role }) {
     try {
       const uploaded = await uploadMedia(file);
       setPhotoId(uploaded.id);
-      setMedia(await api.media());
     } catch (e) {
       setDraftMessage({ tone: "error", text: `${file.name}: ${e instanceof ApiError ? e.message : errorText(e)}` });
     } finally {
@@ -64,15 +62,10 @@ export function CreatePost({ role }: { role: Role }) {
     }
   }
 
-  useEffect(() => {
-    api.media().then(setMedia).catch((e: unknown) => setDraftMessage({ tone: "error", text: errorText(e) }));
-  }, []);
-
   async function cardAction(action: () => Promise<unknown>, done: string) {
     try {
       await action();
       setDraftMessage({ tone: "info", text: done });
-      setMedia(await api.media());
       if (made) {
         const month = date.slice(0, 7);
         const current = (await api.posts(month)).find((p) => p.id === made.id);
@@ -172,7 +165,7 @@ export function CreatePost({ role }: { role: Role }) {
       )}
 
       {made && (
-        <PostCard post={made} role={role} media={media} onAction={cardAction} />
+        <PostCard post={made} role={role} onAction={cardAction} />
       )}
       {!made && photoId !== null && (
         <div className="card ig-preview">

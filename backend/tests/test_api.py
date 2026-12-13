@@ -9,7 +9,6 @@ from sqlalchemy import select
 from social_app import auth
 from social_app.api import AppDeps, Jobs, create_app
 from social_app.db import utcnow
-from social_app.drafting import DraftRejected
 from social_app.models import AuditEntry, InboxItem, Media, Post, Setting
 from social_app.review import auto_approve
 
@@ -61,7 +60,7 @@ def make_client(session_factory, *, draft_result=None, draft_error=None):
         codec=auth.SessionCodec(SESSION_SECRET),
         drive=DriveStub(),
         image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=draft, publish=lambda: {"published": 0}, comments=lambda: {"new": 0}),
+        jobs=Jobs(publish=lambda: {"published": 0}, comments=lambda: {"new": 0}),
         clock=lambda: NOW,
     )
     client = TestClient(create_app(deps), base_url="https://testserver")
@@ -164,7 +163,7 @@ def test_a_tampered_session_is_refused():
 
 def test_every_api_route_requires_a_session(session_factory):
     client = make_client(session_factory)
-    for path in ["/api/me", "/api/posts?month=2026-12", "/api/inbox", "/api/settings", "/api/media"]:
+    for path in ["/api/me", "/api/posts?month=2026-12", "/api/inbox", "/api/settings"]:
         assert client.get(path).status_code == 401, path
 
 
@@ -316,21 +315,6 @@ def test_publishing_is_refused_while_paused(owner_client):
     assert response.status_code == 409
 
 
-def test_a_manual_draft_runs_for_the_requested_month(session_factory):
-    client = make_client(session_factory)
-    client.headers.update(basic(OWNER, OWNER_PASSWORD))
-    response = client.post("/api/jobs/draft", json={"year": 2027, "month": 1})
-    assert response.json()["batch"] == "2027-01"
-    assert client.calls == [(2027, 1)]
-
-
-def test_a_refused_draft_is_reported_not_hidden(session_factory):
-    client = make_client(session_factory, draft_error=DraftRejected("post 1: scheduled outside 2026-12"))
-    client.headers.update(basic(OWNER, OWNER_PASSWORD))
-    response = client.post("/api/jobs/draft", json={"year": 2026, "month": 12})
-    assert response.status_code == 409 and "outside" in response.json()["detail"]
-
-
 def test_health_reports_pause_inbox_and_errors(session, owner_client):
     owner_client.put("/api/settings", json={"posting_paused": True})
     session.add(InboxItem(kind="owner_alert", source_ref="meta_token", detail="expiring"))
@@ -391,7 +375,7 @@ def test_the_built_frontend_is_served_and_the_api_is_not_shadowed(session_factor
                                           auth.hash_password(INSTRUCTOR_PASSWORD)),
                    codec=auth.SessionCodec(SESSION_SECRET),
                    drive=DriveStub(),
-                   image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
+                   image_url_secret=IMAGE_SECRET, jobs=Jobs(publish=None, comments=None),
                    clock=lambda: NOW, frontend_dir=dist)
     served = TestClient(create_app(deps), base_url="https://testserver")
     assert served.get("/").status_code == 200
@@ -422,7 +406,7 @@ def test_the_install_files_are_served_as_files_and_nothing_else_leaks(session_fa
                                           auth.hash_password(INSTRUCTOR_PASSWORD)),
                    codec=auth.SessionCodec(SESSION_SECRET),
                    drive=DriveStub(),
-                   image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
+                   image_url_secret=IMAGE_SECRET, jobs=Jobs(publish=None, comments=None),
                    clock=lambda: NOW, frontend_dir=dist)
     client = TestClient(create_app(deps), base_url="https://testserver")
 
@@ -460,7 +444,7 @@ def test_the_class_set_search_returns_ranked_sets_with_reasons_to_both_roles(ses
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)), codec=auth.SessionCodec(SESSION_SECRET),
         drive=DriveStub(), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None), search=fake_search, clock=lambda: NOW)
+        jobs=Jobs(publish=None, comments=None), search=fake_search, clock=lambda: NOW)
     from social_app.api import create_app
     searching = TestClient(create_app(deps), base_url="https://testserver")
     searching.headers.update(basic(INSTRUCTOR, INSTRUCTOR_PASSWORD))
@@ -480,7 +464,7 @@ def test_an_empty_search_is_refused_and_an_unconfigured_one_says_so(session_fact
     configured = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)), codec=auth.SessionCodec(SESSION_SECRET),
         drive=DriveStub(), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None),
+        jobs=Jobs(publish=None, comments=None),
         search=lambda session, intention, n: real_search(session, claude, intention, n), clock=lambda: NOW)
     client = TestClient(create_app(configured), base_url="https://testserver")
     client.headers.update(basic(OWNER, OWNER_PASSWORD))
@@ -508,7 +492,7 @@ def test_a_class_set_is_served_to_a_signed_in_user_and_only_then(session, sessio
     set_id = session.query(ClassSet).one().id
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)), codec=auth.SessionCodec(SESSION_SECRET),
-        drive=FileDrive(), image_url_secret=IMAGE_SECRET, jobs=Jobs(draft=None, publish=None, comments=None),
+        drive=FileDrive(), image_url_secret=IMAGE_SECRET, jobs=Jobs(publish=None, comments=None),
         clock=lambda: NOW)
     from social_app.api import create_app
     client = TestClient(create_app(deps), base_url="https://testserver")
@@ -544,7 +528,7 @@ def test_a_photo_thumbnail_is_the_instagram_crop_and_needs_a_session(session, se
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=PhotoDrive(), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None), clock=lambda: NOW)
+        jobs=Jobs(publish=None, comments=None), clock=lambda: NOW)
     client = TestClient(create_app(deps), base_url="https://testserver")
     assert client.get("/api/media/5/thumbnail").status_code == 401
     client.headers.update(basic(INSTRUCTOR))
@@ -566,7 +550,7 @@ def test_connecting_redirects_to_instagram_for_both_roles(session_factory):
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None), instagram=connector, clock=lambda: NOW)
+        jobs=Jobs(publish=None, comments=None), instagram=connector, clock=lambda: NOW)
     client = TestClient(create_app(deps), base_url="https://testserver")
     for who in (INSTRUCTOR, OWNER):
         client.headers.update(basic(who))
@@ -601,7 +585,7 @@ def test_the_instagram_callback_needs_the_connection_state_not_a_session(session
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None), instagram=connector, clock=lambda: NOW)
+        jobs=Jobs(publish=None, comments=None), instagram=connector, clock=lambda: NOW)
     client = TestClient(create_app(deps), base_url="https://testserver")
     client.headers.update(basic(OWNER))
     start = client.get("/api/instagram/connect", follow_redirects=False)
@@ -621,7 +605,7 @@ def test_the_instructor_can_learn_from_her_own_posts(session_factory):
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=DriveStub(), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None, learn=lambda: calls.append(1) or {"posts_read": 0}),
+        jobs=Jobs(publish=None, comments=None, learn=lambda: calls.append(1) or {"posts_read": 0}),
         clock=lambda: NOW)
     client = TestClient(create_app(deps), base_url="https://testserver")
     client.headers.update(basic(INSTRUCTOR))
@@ -649,7 +633,7 @@ def test_a_rendered_post_image_is_reused_instead_of_fetched_again(session, sessi
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=CountingDrive(), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None), font_path=FONT, clock=lambda: NOW)
+        jobs=Jobs(publish=None, comments=None), font_path=FONT, clock=lambda: NOW)
     client = TestClient(create_app(deps))
     client.headers.update(basic(OWNER))
     _post_images.__init__()
@@ -674,7 +658,7 @@ def test_a_thumbnail_is_made_once_and_then_read_from_storage(session, session_fa
     deps = AppDeps(session_factory=session_factory, accounts=auth.Accounts(
         OWNER, auth.hash_password(OWNER_PASSWORD), INSTRUCTOR, auth.hash_password(INSTRUCTOR_PASSWORD)),
         codec=auth.SessionCodec(SESSION_SECRET), drive=CountingDrive(), image_url_secret=IMAGE_SECRET,
-        jobs=Jobs(draft=None, publish=None, comments=None), clock=lambda: NOW)
+        jobs=Jobs(publish=None, comments=None), clock=lambda: NOW)
     client = TestClient(create_app(deps))
     client.headers.update(basic(OWNER))
     assert client.get("/api/media/91/thumbnail").status_code == 200

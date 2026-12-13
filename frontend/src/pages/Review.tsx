@@ -35,14 +35,11 @@ export function Review({ role }: { role: Role }) {
   const [month, setMonth] = useState(candidates[0]);
   const [chosen, setChosen] = useState(false);
   const [posts, setPosts] = useState<Post[] | null>(null);
-  const [media, setMedia] = useState<MediaItem[]>([]);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [loadedPosts, loadedMedia] = await Promise.all([api.posts(month), api.media()]);
-      setPosts(loadedPosts);
-      setMedia(loadedMedia);
+      setPosts(await api.posts(month));
     } catch (e) {
       setMessage({ tone: "error", text: errorText(e) });
     }
@@ -121,7 +118,6 @@ export function Review({ role }: { role: Role }) {
               key={post.id}
               post={post}
               role={role}
-              media={media}
               onAction={act}
             />
           ))}
@@ -134,7 +130,6 @@ export function Review({ role }: { role: Role }) {
 interface CardProps {
   post: Post;
   role: Role;
-  media: MediaItem[];
   onAction: (action: () => Promise<unknown>, done: string) => Promise<void>;
 }
 
@@ -168,7 +163,7 @@ function PublishDate({ post, onAction }: { post: Post; onAction: CardProps["onAc
   );
 }
 
-// A media item the library list leaves out (a reel is hidden from the library) still belongs to its post.
+// The kind of a post's media comes from the post itself.
 function hiddenMediaItem(post: Post, id: number): MediaItem | undefined {
   const kind = post.media_kinds?.[String(id)];
   if (kind !== "photo" && kind !== "video") return undefined;
@@ -310,14 +305,14 @@ function VideoUpload({ post, onAttached, accept = ".mp4,.mov,video/mp4,video/qui
   );
 }
 
-export function PostCard({ post, media, onAction }: CardProps) {
+export function PostCard({ post, onAction }: CardProps) {
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState(post.caption);
   const [tags, setTags] = useState(formatHashtags(post.hashtags));
   const video = useRef<HTMLVideoElement>(null);
 
   const photos = post.media_ids
-    .map((id) => media.find((m) => m.id === id) ?? hiddenMediaItem(post, id))
+    .map((id) => hiddenMediaItem(post, id))
     .filter((m): m is MediaItem => m !== undefined);
   const first = photos[0];
 
