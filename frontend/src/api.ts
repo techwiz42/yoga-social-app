@@ -182,8 +182,6 @@ export const api = {
   removeMedia: (id: number) => request<{ id: number; removed: boolean }>("DELETE", `/api/media/${id}`),
   createSinglePost: (body: { media_id: number; caption: string; hashtags: string[]; date: string; time: string }) =>
     request<Post>("POST", "/api/posts/single", body),
-  searchPhotos: (intention: string, n: number) =>
-    request<{ id: number; notes: string; reason: string }[]>("POST", "/api/photos/search", { intention, n }),
   searchClassSets: (intention: string, n: number) =>
     request<ClassSetHit[]>("POST", "/api/class-sets/search", { intention, n }),
   inbox: () => request<InboxItem[]>("GET", "/api/inbox"),

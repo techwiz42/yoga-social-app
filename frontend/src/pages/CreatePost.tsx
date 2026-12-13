@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type MediaItem, type Post, type Role } from "../api";
+import { api, ApiError, uploadMedia, type MediaItem, type Post, type Role } from "../api";
 import { errorText, Notice } from "../components";
 import { PostCard, Thumbnail } from "./Review";
-import { PhotoLibrary } from "./PhotoLibrary";
 
 interface SetHit { id: number; title: string; reason: string; link: string }
-interface PhotoHit { id: number; notes: string; reason: string }
 
 function printSet(link: string) {
   // Open the set in its own tab. Printing from a hidden frame is ignored by most PDF viewers.
@@ -22,9 +20,9 @@ export function CreatePost({ role }: { role: Role }) {
   const [intention, setIntention] = useState("");
   const [n, setN] = useState(5);
   const [sets, setSets] = useState<SetHit[] | null>(null);
-  const [photos, setPhotos] = useState<PhotoHit[] | null>(null);
   const [setIds, setSetIds] = useState<number[]>([]);
   const [photoId, setPhotoId] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [date, setDate] = useState(todayLocal());
   const [time, setTime] = useState("");
   const [searching, setSearching] = useState(false);
@@ -35,21 +33,31 @@ export function CreatePost({ role }: { role: Role }) {
   const [media, setMedia] = useState<MediaItem[]>([]);
 
 
+  /** Upload the file the user chose or recorded, and attach it to this post. */
+  async function chooseFile(file: File | null) {
+    if (!file) return;
+    setUploading(true);
+    setDraftMessage(null);
+    try {
+      const uploaded = await uploadMedia(file);
+      setPhotoId(uploaded.id);
+      setMedia(await api.media());
+    } catch (e) {
+      setDraftMessage({ tone: "error", text: `${file.name}: ${e instanceof ApiError ? e.message : errorText(e)}` });
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function search() {
     setSearching(true);
     setMessage(null);
     setSetIds([]);
-    setPhotoId(null);
     try {
-      const [setResult, photoResult] = await Promise.allSettled([
-        api.searchClassSets(intention, n),
-        api.searchPhotos(intention, n),
-      ]);
+      const [setResult] = await Promise.allSettled([api.searchClassSets(intention, n)]);
       const errors: string[] = [];
       if (setResult.status === "fulfilled") setSets(setResult.value);
       else errors.push(`Class sets: ${errorText(setResult.reason)}`);
-      if (photoResult.status === "fulfilled") setPhotos(photoResult.value);
-      else errors.push(`Photos: ${errorText(photoResult.reason)}`);
       if (errors.length > 0) setMessage({ tone: "error", text: errors.join(" ") });
     } finally {
       setSearching(false);
@@ -133,28 +141,18 @@ export function CreatePost({ role }: { role: Role }) {
         </>
       )}
 
-      {photos && photos.length > 0 && (
-        <>
-          <h3>Photos</h3>
-          <ol className="list">
-            {photos.map((hit) => (
-              <li key={hit.id} className={`card choice ${photoId === hit.id ? "selected" : ""}`}>
-                <label>
-                  <input type="radio" name="photo" checked={photoId === hit.id} onChange={() => setPhotoId(hit.id)} />
-                  <strong> Photo {hit.id}</strong>
-                </label>
-                <Thumbnail id={hit.id} alt={`Photo ${hit.id}`} />
-                <p>{hit.notes}</p>
-                <p className="muted">{hit.reason}</p>
-              </li>
-            ))}
-          </ol>
-        </>
-      )}
+      <section className="card">
+        <h3>Photo or video</h3>
+        <p className="muted">Take or record a new one, or choose one from this device. It is attached to the post.</p>
+        <input type="file" accept="image/*,video/*" aria-label="Choose a photo or video"
+          disabled={uploading} onChange={(e) => chooseFile(e.target.files?.[0] ?? null)} />
+        {uploading && <p className="muted">Uploading…</p>}
+        {photoId !== null && !uploading && (
+          <p><button type="button" onClick={() => setPhotoId(null)}>Remove this photo</button></p>
+        )}
+      </section>
 
-      <PhotoLibrary selectedId={photoId} onSelect={(id) => setPhotoId(id === -1 ? null : id)} />
-
-      {(sets !== null || photos !== null) && (
+      {sets !== null && (
         <div className="draft-box">
           <div className="toolbar">
             <label className="field">Date
