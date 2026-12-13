@@ -265,7 +265,8 @@ function AudioPicker({ post, isPhoto, onAction }: { post: Post; isPhoto: boolean
   );
 }
 
-function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promise<void> }) {
+function VideoUpload({ post, onAttached, accept = ".mp4,.mov,video/mp4,video/quicktime", label = "Upload a video", text }:
+  { post: Post; onAttached: () => Promise<void>; accept?: string; label?: string; text?: string }) {
   const [status, setStatus] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -278,7 +279,7 @@ function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promi
       setStatus({ tone: "info", text: `${file.name} is attached to this post.` });
       await onAttached();
     } catch (e) {
-      setStatus({ tone: "error", text: `The video was not attached: ${errorText(e)}` });
+      setStatus({ tone: "error", text: `The file was not attached: ${errorText(e)}` });
     } finally {
       setBusy(false);
     }
@@ -286,8 +287,8 @@ function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promi
 
   return (
     <span className="upload-status">
-      <label className="upload icon-button" aria-label="Upload a video" title="Upload a video">
-        {busy ? "…" : (
+      <label className={text ? "upload" : "upload icon-button"} aria-label={label} title={label}>
+        {busy ? "…" : text ? text : (
           <span className="icon-pair" aria-hidden="true">
             <Upload size={16} strokeWidth={2} />
             <Film size={16} strokeWidth={2} />
@@ -295,7 +296,7 @@ function VideoUpload({ post, onAttached }: { post: Post; onAttached: () => Promi
         )}
         <input
           type="file"
-          accept=".mp4,.mov,video/mp4,video/quicktime"
+          accept={accept}
           disabled={busy}
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -313,11 +314,8 @@ export function PostCard({ post, media, onAction }: CardProps) {
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState(post.caption);
   const [tags, setTags] = useState(formatHashtags(post.hashtags));
-  const [swapping, setSwapping] = useState(false);
-  const [photo, setPhoto] = useState<number | null>(null);
   const video = useRef<HTMLVideoElement>(null);
 
-  const scored = media.filter((m) => m.score !== null || m.kind === "video");
   const photos = post.media_ids
     .map((id) => media.find((m) => m.id === id) ?? hiddenMediaItem(post, id))
     .filter((m): m is MediaItem => m !== undefined);
@@ -382,41 +380,6 @@ export function PostCard({ post, media, onAction }: CardProps) {
         )}
       </div>
 
-      {swapping && (
-        <div className="swap">
-          <div className="photo-grid" role="listbox" aria-label="Choose a photo">
-            {scored.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="option"
-                aria-selected={photo === m.id}
-                className={photo === m.id ? "photo-choice chosen" : "photo-choice"}
-                onClick={() => setPhoto(m.id)}
-                title={m.notes ?? `Photo ${m.id}`}
-              >
-                <img src={`/api/media/${m.id}/thumbnail`} alt={`${m.kind === "video" ? "Video" : "Photo"} ${m.id}`} loading="lazy" />
-                <span className="small">
-                  {m.kind === "video" ? "Video" : m.style_fit !== null ? `Fit ${m.style_fit}/10` : `Score ${m.score}`}
-                </span>
-              </button>
-            ))}
-          </div>
-          <button
-            className="good compact"
-            disabled={photo === null}
-            onClick={async () => {
-              if (photo === null) return;
-              await onAction(() => api.swapMedia(post.id, [photo]), "Photo swapped.");
-              setSwapping(false);
-            }}
-          >
-            Use this photo
-          </button>
-          <button className="danger compact" onClick={() => setSwapping(false)}>Cancel</button>
-        </div>
-      )}
-
       {canEdit(post.status) && <PublishDate post={post} onAction={onAction} />}
       {canEdit(post.status) && (first?.kind === "video" || first?.kind === "photo") && (
         <AudioPicker post={post} isPhoto={first?.kind === "photo"} onAction={onAction} />
@@ -434,7 +397,10 @@ export function PostCard({ post, media, onAction }: CardProps) {
         {canEdit(post.status) && (
           <VideoUpload post={post} onAttached={() => onAction(async () => {}, "Video attached.")} />
         )}
-        {canEdit(post.status) && !swapping && <button onClick={() => setSwapping(true)}>Change photo</button>}
+        {canEdit(post.status) && (
+          <VideoUpload post={post} accept="image/*,video/*" label="Change photo" text="Change photo"
+            onAttached={() => onAction(async () => {}, "Photo changed.")} />
+        )}
         {canApprove(post.status) && post.scheduled_at && (
           <button className="primary" onClick={() => onAction(() => api.approve(post.id), "Approved.")}>Approve</button>
         )}
