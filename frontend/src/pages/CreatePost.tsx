@@ -23,7 +23,8 @@ export function CreatePost({ role }: { role: Role }) {
   const [setIds, setSetIds] = useState<number[]>([]);
   const [photoId, setPhotoId] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [date, setDate] = useState(todayLocal());
+  // No event date by default: the post is not for an event unless a date is chosen.
+  const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [searching, setSearching] = useState(false);
   const [drafting, setDrafting] = useState(false);
@@ -67,7 +68,7 @@ export function CreatePost({ role }: { role: Role }) {
       await action();
       setDraftMessage({ tone: "info", text: done });
       if (made) {
-        const month = date.slice(0, 7);
+        const month = (date || todayLocal()).slice(0, 7);
         const current = (await api.posts(month)).find((p) => p.id === made.id);
         setMade(current ?? null);
       }
@@ -79,14 +80,15 @@ export function CreatePost({ role }: { role: Role }) {
   async function draft() {
     if (photoId === null) return;
     if (setIds.length === 0 && intention.trim() === "") return;
-    // With no event time, no event date goes on the post either.
-    const eventDate = time ? date : "";
+    // An event date is optional; a time only means something with a date.
+    const eventDate = date;
+    const eventTime = date ? time : "";
     setDrafting(true);
     setDraftMessage(null);
     try {
       const post = setIds.length > 0
-        ? await api.createClassPost({ class_set_ids: setIds, media_id: photoId, date: eventDate, time })
-        : await api.createTextPost({ text: intention.trim(), media_id: photoId, date: eventDate, time });
+        ? await api.createClassPost({ class_set_ids: setIds, media_id: photoId, date: eventDate, time: eventTime })
+        : await api.createTextPost({ text: intention.trim(), media_id: photoId, date: eventDate, time: eventTime });
       setMade(post);
       setDraftMessage({ tone: "info", text: "Drafted. It is in Review for approval." });
     } catch (e) {
@@ -99,7 +101,7 @@ export function CreatePost({ role }: { role: Role }) {
   return (
     <section>
       <h2>Create post</h2>
-      <p className="muted">Describe the class or the mood, and search the class sets and the photos. Choose one of each, then a date and time.</p>
+      <p className="muted">Describe the class or the mood, and choose a class set. Add an event date and time only if the post is for an event.</p>
       <textarea rows={2} value={intention} onChange={(e) => setIntention(e.target.value)} aria-label="Intention"
         placeholder="For example: quieting, not sleepy" />
       <div className="toolbar">
@@ -148,11 +150,11 @@ export function CreatePost({ role }: { role: Role }) {
       {sets !== null && (
         <div className="draft-box">
           <div className="toolbar">
-            <label className="field">Date
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Class date" />
+            <label className="field">Event date (optional)
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Event date" />
             </label>
-            <label className="field">Time
-              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Class time" />
+            <label className="field">Event time (optional)
+              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Event time" />
             </label>
           </div>
           <button className="primary"

@@ -46,6 +46,11 @@ def _pacific_month(now: datetime) -> str:
     return now.replace(tzinfo=ZoneInfo("UTC")).astimezone(PACIFIC).strftime("%Y-%m")
 
 
+def _has_time(local: datetime) -> bool:
+    """Midnight means no time was given: an event time is never midnight."""
+    return bool(local.hour or local.minute)
+
+
 def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id: int, when: datetime | None,
             now: datetime) -> Post:
     """Draft one class post for a chosen set, photo and time. The caption comes from the set's summary; it goes into
@@ -63,7 +68,7 @@ def compose(session: Session, claude: Claude, class_set_ids: list[int], media_id
     if problem:
         raise ClassPostError(f"that photo cannot be used: {problem}")
 
-    time_text = local.strftime("%I:%M %p").lstrip("0") if local else ""
+    time_text = local.strftime("%I:%M %p").lstrip("0") if local and _has_time(local) else ""
     date_text = local.strftime("%A, %B %d, %Y").replace(" 0", " ") if local else ""
     voice = session.get(Setting, "voice_guide")
     payload = {
@@ -176,7 +181,7 @@ def compose_from_text(session: Session, claude: Claude, text: str, media_id: int
     if problem:
         raise ClassPostError(f"that photo cannot be used: {problem}")
 
-    time_text = local.strftime("%I:%M %p").lstrip("0") if local else ""
+    time_text = local.strftime("%I:%M %p").lstrip("0") if local and _has_time(local) else ""
     date_text = local.strftime("%A, %B %d, %Y").replace(" 0", " ") if local else ""
     payload = {"description": text, "photo_notes": media.notes,
                "learned_style": style_notes(session), "voice_guide": _voice_guide(session)}
