@@ -58,3 +58,14 @@ def test_the_centre_of_the_photo_stays_in_the_crop():
 
 
 # ---- scoring ------------------------------------------------------------------------------------------------
+
+
+def test_a_phone_photo_stored_sideways_is_published_upright():
+    # A landscape image whose EXIF orientation says it was taken with the phone turned: it must publish as portrait.
+    image = Image.new("RGB", (200, 100), (120, 160, 90))
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", exif=exif.tobytes())
+    crop = Image.open(io.BytesIO(render_formats(buffer.getvalue())["4:5"]))
+    assert crop.size == (100, 125)

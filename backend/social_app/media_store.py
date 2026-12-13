@@ -8,7 +8,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -115,7 +115,7 @@ def save_upload(session: Session, upload_dir: str, filename: str, data: bytes, n
     else:
         try:
             with Image.open(io.BytesIO(data)) as image:
-                width, height = image.size
+                width, height = ImageOps.exif_transpose(image).size
         except Exception as exc:
             raise UploadError("that picture could not be read") from exc
         path.write_bytes(data)
