@@ -3,7 +3,7 @@ import io
 import json
 from dataclasses import dataclass
 
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,7 +30,9 @@ def center_crop_box(width: int, height: int, ratio_w: int, ratio_h: int) -> tupl
 def render_formats(data: bytes) -> dict[str, bytes]:
     """The publishable crops of one photo, as JPEG bytes, keyed by aspect ratio."""
     with Image.open(io.BytesIO(data)) as source:
-        image = source.convert("RGB")
+        # Phone cameras store the picture sideways and say so in the EXIF orientation. The crops are re-encoded
+        # without that tag, so the picture must be turned upright first or it publishes rotated.
+        image = ImageOps.exif_transpose(source).convert("RGB")
     outputs: dict[str, bytes] = {}
     for label, (ratio_w, ratio_h) in FORMATS.items():
         cropped = image.crop(center_crop_box(image.width, image.height, ratio_w, ratio_h))
