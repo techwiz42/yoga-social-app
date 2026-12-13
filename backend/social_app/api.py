@@ -124,13 +124,14 @@ def reel_seconds(track_seconds: int | None) -> int:
 
 
 def _event_time(date_text: str, time_text: str):
-    """The event's date and time, or None when no time is given: then no event date or time goes on the post."""
+    """The event's date, or None when no date is given: then the post is not for an event. A missing time is
+    midnight, which the post text treats as no time."""
     from datetime import datetime as _datetime
 
-    if not time_text:
+    if not date_text:
         return None
     try:
-        return _datetime.fromisoformat(f"{date_text}T{time_text}")
+        return _datetime.fromisoformat(f"{date_text}T{time_text or '00:00'}")
     except ValueError:
         raise HTTPException(status_code=400, detail="date or time is not valid")
 
